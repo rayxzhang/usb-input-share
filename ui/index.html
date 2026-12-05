@@ -55,117 +55,121 @@
         </div>
       </div>
     </header>
-    <main>
-      <h1>Displays</h1>
-      <section aria-labelledby="arrangement">
-        <h2 id="arrangement">Arrangement</h2>
-        <div class="preview" id="stage" data-side="right" aria-hidden="true">
-          <div class="device laptop" id="mac-display" title="Drag to arrange">
-            <span>Mac</span>
-          </div>
-        </div>
-        <div class="group">
-          <fieldset class="row">
-            <legend class="visually-hidden">Mac position</legend>
-            <div aria-hidden="true">
-              <span class="label">Mac position</span>
-              <p class="hint">Drag the Mac to a Windows display edge.</p>
+    <div class="settings-scroll">
+      <main>
+        <h1>Displays</h1>
+        <section aria-labelledby="arrangement">
+          <h2 id="arrangement">Arrangement</h2>
+          <div class="preview" id="stage" data-side="right" aria-hidden="true">
+            <div class="device laptop" id="mac-display" title="Drag to arrange">
+              <span>Mac</span>
             </div>
-            <div class="segments">
+          </div>
+          <div class="group">
+            <fieldset class="row">
+              <legend class="visually-hidden">Mac position</legend>
+              <div aria-hidden="true">
+                <span class="label">Mac position</span>
+                <p class="hint">Drag the Mac to a Windows display edge.</p>
+              </div>
+              <div class="segments">
+                <label
+                  ><input name="side" type="radio" value="left" /><span
+                    >Left</span
+                  ></label
+                >
+                <label
+                  ><input name="side" type="radio" value="right" checked /><span
+                    >Right</span
+                  ></label
+                >
+                <label
+                  ><input name="side" type="radio" value="above" /><span
+                    >Above</span
+                  ></label
+                >
+                <label
+                  ><input name="side" type="radio" value="below" /><span
+                    >Below</span
+                  ></label
+                >
+              </div>
+            </fieldset>
+            <div class="row layout-fields">
               <label
-                ><input name="side" type="radio" value="left" /><span
-                  >Left</span
-                ></label
-              >
+                >Windows display<select id="anchor-display"></select
+              ></label>
               <label
-                ><input name="side" type="radio" value="right" checked /><span
-                  >Right</span
-                ></label
-              >
-              <label
-                ><input name="side" type="radio" value="above" /><span
-                  >Above</span
-                ></label
-              >
-              <label
-                ><input name="side" type="radio" value="below" /><span
-                  >Below</span
-                ></label
-              >
+                >Edge offset<input
+                  id="layout-offset"
+                  type="number"
+                  step="1"
+                  value="0"
+              /></label>
             </div>
-          </fieldset>
-          <div class="row layout-fields">
-            <label>Windows display<select id="anchor-display"></select></label>
-            <label
-              >Edge offset<input
-                id="layout-offset"
-                type="number"
-                step="1"
-                value="0"
-            /></label>
-          </div>
-          <div class="row">
-            <div>
-              <label class="label" for="edge">Switch at screen edge</label>
-              <p class="hint" id="edge-hint">
-                <kbd>F12</kbd> switches back to your last cursor position.
-              </p>
+            <div class="row">
+              <div>
+                <label class="label" for="edge">Switch at screen edge</label>
+                <p class="hint" id="edge-hint">
+                  <kbd>F12</kbd> switches back to your last cursor position.
+                </p>
+              </div>
+              <label class="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  id="edge"
+                  aria-label="Switch at screen edge"
+                  aria-describedby="edge-hint"
+                  checked
+                />
+                <span></span>
+              </label>
             </div>
-            <label class="switch">
-              <input
-                type="checkbox"
-                role="switch"
-                id="edge"
-                aria-label="Switch at screen edge"
-                aria-describedby="edge-hint"
-                checked
-              />
-              <span></span>
-            </label>
           </div>
-        </div>
-      </section>
-      <section aria-labelledby="connection-title">
-        <h2 id="connection-title">Connection</h2>
-        <details class="group" id="connection">
-          <summary class="row">Mac connection details</summary>
-          <div class="fields">
-            <label
-              >USB IPv6 address<input
-                id="ip"
-                placeholder="fe80::…"
-                spellcheck="false"
-                autocomplete="off"
-            /></label>
-            <label
-              >USB Ethernet address<input
-                id="mac"
-                placeholder="00:00:00:00:00:00"
-                spellcheck="false"
-                autocomplete="off"
-            /></label>
-            <label
-              >Display width<input
-                id="width"
-                type="number"
-                min="320"
-                max="16384"
-            /></label>
-            <label
-              >Display height<input
-                id="height"
-                type="number"
-                min="320"
-                max="16384"
-            /></label>
-          </div>
-        </details>
-      </section>
-      <footer>
-        <p role="status" id="feedback"></p>
-        <button id="save" type="button" disabled>Save settings</button>
-      </footer>
-    </main>
+        </section>
+        <section aria-labelledby="connection-title">
+          <h2 id="connection-title">Connection</h2>
+          <details class="group" id="connection">
+            <summary class="row">Mac connection details</summary>
+            <div class="fields">
+              <label
+                >USB IPv6 address<input
+                  id="ip"
+                  placeholder="fe80::…"
+                  spellcheck="false"
+                  autocomplete="off"
+              /></label>
+              <label
+                >USB Ethernet address<input
+                  id="mac"
+                  placeholder="00:00:00:00:00:00"
+                  spellcheck="false"
+                  autocomplete="off"
+              /></label>
+              <label
+                >Display width<input
+                  id="width"
+                  type="number"
+                  min="320"
+                  max="16384"
+              /></label>
+              <label
+                >Display height<input
+                  id="height"
+                  type="number"
+                  min="320"
+                  max="16384"
+              /></label>
+            </div>
+          </details>
+        </section>
+        <footer>
+          <p role="status" id="feedback"></p>
+          <button id="save" type="button" disabled>Save settings</button>
+        </footer>
+      </main>
+    </div>
     <div
       class="resize-handle"
       id="window-resize"

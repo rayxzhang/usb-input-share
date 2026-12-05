@@ -21,7 +21,13 @@
 * {
   box-sizing: border-box;
 }
+html {
+  overflow: hidden;
+}
 body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
@@ -33,8 +39,7 @@ input {
 .toolbar {
   user-select: none;
   touch-action: none;
-  position: sticky;
-  top: 0;
+  flex: none;
   z-index: 1;
   display: flex;
   justify-content: space-between;
@@ -77,6 +82,15 @@ input {
 }
 #usb-state[data-good="true"] {
   color: var(--ready);
+}
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  margin-inline: 8px;
+  margin-bottom: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: light-dark(#8d96a3, #727982) transparent;
 }
 main {
   width: min(100% - 48px, 680px);
