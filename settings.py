@@ -157,9 +157,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             html = (ROOT / "ui/index.html").read_text(encoding="utf-8").replace("SESSION_TOKEN", SECRET)
             self.reply(html.encode(), "text/html; charset=utf-8")
-        elif self.path in ("/style.css", "/app.js", "/cablekin.png"):
+        elif self.path in ("/style.css", "/app.js", "/views.png"):
             kind = {"/style.css": "text/css", "/app.js": "text/javascript",
-                    "/cablekin.png": "image/png"}[self.path]
+                    "/views.png": "image/png"}[self.path]
             self.reply((ROOT / "ui" / self.path[1:]).read_bytes(), kind)
         elif self.path == "/api/state" and self.headers.get("X-Local-Token") == SECRET:
             try:

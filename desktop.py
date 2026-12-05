@@ -90,11 +90,11 @@ def main():
             try:
                 chrome = WindowChrome()
                 chrome._window = webview.create_window(
-                    "Cablekin", url, width=790, height=780, min_size=(460, 520),
+                    "Views", url, width=790, height=780, min_size=(460, 520),
                     background_color="#f4f5f7", frameless=True, easy_drag=False, js_api=chrome,
                 )
                 chrome._window.events.shown += chrome._round_window
-                webview.start(gui="edgechromium", icon=str(settings.ROOT / "ui/cablekin.ico"))
+                webview.start(gui="edgechromium", icon=str(settings.ROOT / "ui/views.ico"))
             finally:
                 server.shutdown()
                 settings.stop()
