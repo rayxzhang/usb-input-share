@@ -73,6 +73,7 @@ class WindowChrome:
         form = self._window.native
         user32 = ctypes.windll.user32
         gdi = ctypes.windll.gdi32
+        dwm = ctypes.windll.dwmapi
         user32.SetWindowRgn.argtypes = (wintypes.HWND, wintypes.HANDLE, wintypes.BOOL)
         gdi.CreateRoundRectRgn.restype = wintypes.HANDLE
         gdi.DeleteObject.argtypes = (wintypes.HANDLE,)
@@ -89,6 +90,12 @@ class WindowChrome:
                     gdi.DeleteObject(region)
 
         def attach():
+            # The native square outline can remain visible outside a custom region.
+            rendering_disabled = ctypes.c_int(1)
+            dwm.DwmSetWindowAttribute(
+                form.Handle.ToInt32(), 2, ctypes.byref(rendering_disabled),
+                ctypes.sizeof(rendering_disabled),
+            )
             form.Resize += update_region
             update_region()
 
@@ -125,7 +132,8 @@ def main():
                 chrome = WindowChrome()
                 chrome._window = webview.create_window(
                     "Views", url, width=790, height=780, min_size=(460, 520),
-                    background_color="#f4f5f7", frameless=True, easy_drag=False, js_api=chrome,
+                    background_color="#f4f5f7", frameless=True, shadow=False,
+                    easy_drag=False, js_api=chrome,
                 )
                 chrome._window.events.shown += chrome._round_window
                 webview.start(gui="edgechromium", icon=str(settings.ROOT / "ui/views.ico"))
