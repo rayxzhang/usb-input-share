@@ -163,6 +163,8 @@ def clamp(value, maximum):
 anchor = cursor.position
 entry_monitor = None
 mac_x, mac_y = 0, 0
+last_mac_position = None
+last_windows_position = None
 edge_ready_at = 0.0
 last_windows_point = anchor
 held_buttons = set()
@@ -202,8 +204,9 @@ def enqueue(kind, a=0, b=0):
         failed.set()
 
 
-def enter_mac(x, y, monitor):
-    global remote, anchor, entry_monitor, mac_x, mac_y, edge_ready_at
+def enter_mac(x, y, monitor, *, via_hotkey=False):
+    global remote, anchor, entry_monitor, mac_x, mac_y, edge_ready_at, last_windows_position
+    last_windows_position = (x, y)
     entry_monitor = monitor
     mac_x = clamp(round((x - monitor.left) * args.mac_width /
                         (monitor.right - monitor.left)), args.mac_width)
@@ -218,14 +221,19 @@ def enter_mac(x, y, monitor):
         mac_y = 1 if positive else args.mac_height - 2
     anchor = ((monitor.left + monitor.right) // 2, (monitor.top + monitor.bottom) // 2)
     edge_ready_at = time.monotonic() + 0.2
-    enqueue("v", entry_code, mac_y if horizontal else mac_x)
+    if via_hotkey and last_mac_position is not None:
+        mac_x, mac_y = last_mac_position
+        enqueue("v", 5, (mac_x << 16) | mac_y)
+    else:
+        enqueue("v", entry_code, mac_y if horizontal else mac_x)
     remote = True
     cursor.position = anchor
     print("Mac input active", flush=True)
 
 
-def leave_mac():
-    global remote, edge_ready_at, last_windows_point
+def leave_mac(*, via_hotkey=False):
+    global remote, edge_ready_at, last_windows_point, last_mac_position
+    last_mac_position = (mac_x, mac_y)
     enqueue("v", 0)
     enqueue("r")
     held_buttons.clear()
@@ -242,7 +250,7 @@ def leave_mac():
         x = entry_monitor.right - 3 if positive else entry_monitor.left + 3
     else:
         y = entry_monitor.bottom - 3 if positive else entry_monitor.top + 3
-    last_windows_point = (x, y)
+    last_windows_point = last_windows_position if via_hotkey else (x, y)
     cursor.position = last_windows_point
     print("Windows input active", flush=True)
 
@@ -256,10 +264,11 @@ def key_filter(message, info):
         if pressed and not toggle_down:
             with switch_lock:
                 if remote:
-                    leave_mac()
+                    leave_mac(via_hotkey=True)
                 else:
                     x, y = cursor.position
-                    enter_mac(x, y, placement_bounds() if placement else monitor_bounds(x, y))
+                    enter_mac(x, y, placement_bounds() if placement else monitor_bounds(x, y),
+                              via_hotkey=True)
         toggle_down = pressed
         keyboard_listener.suppress_event()
     if remote:

@@ -76,7 +76,7 @@ try:
         if not hmac.compare_digest(hmac.digest(key, body, hashlib.sha256), tag):
             continue
         fields = body.split()
-        if len(fields) != 5 or fields[2] != b"v" or fields[3] not in (b"0", b"1", b"2", b"3", b"4"):
+        if len(fields) != 5 or fields[2] != b"v" or fields[3] not in (b"0", b"1", b"2", b"3", b"4", b"5"):
             continue
         stamp = float(fields[0])
         if not abs(time.time() - stamp) <= 5 or fields[1] in seen:
@@ -91,7 +91,10 @@ try:
         elif fields[3] != b"0":
             bounds = core.CGDisplayBounds(core.CGMainDisplayID()).size
             offset = int(fields[4])
-            if fields[3] in (b"1", b"2"):
+            if fields[3] == b"5":
+                x = min(bounds.x - 1, offset >> 16)
+                y = min(bounds.y - 1, offset & 0xffff)
+            elif fields[3] in (b"1", b"2"):
                 x, y = (1 if fields[3] == b"1" else bounds.x - 2), offset
             else:
                 x, y = offset, (1 if fields[3] == b"3" else bounds.y - 2)

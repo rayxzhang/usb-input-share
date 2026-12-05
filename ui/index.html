@@ -4,15 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="local-token" content="SESSION_TOKEN" />
-    <title>USB Input Share</title>
+    <title>Cablekin</title>
+    <link rel="icon" href="/cablekin.png" type="image/png" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/app.js" defer></script>
   </head>
   <body>
     <header class="toolbar">
       <div class="identity pywebview-drag-region" id="title-drag">
-        <span class="app-icon" aria-hidden="true">&#8596;</span
-        ><span>USB Input Share</span>
+        <img
+          class="app-icon"
+          src="/cablekin.png"
+          width="32"
+          height="32"
+          alt=""
+        />
+        <span>Cablekin</span>
       </div>
       <div class="toolbar-actions">
         <span id="usb-state" role="status">Checking USB</span>
@@ -99,9 +106,9 @@
           <div class="row">
             <div>
               <label class="label" for="edge">Switch at screen edge</label>
-              <p class="hint" id="edge-hint">
-                Press <kbd>F12</kbd> to switch manually.
-              </p>
+            <p class="hint" id="edge-hint">
+              <kbd>F12</kbd> switches back to your last cursor position.
+            </p>
             </div>
             <label class="switch">
               <input

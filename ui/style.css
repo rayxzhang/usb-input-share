@@ -56,14 +56,8 @@ input {
   user-select: none;
 }
 .app-icon {
-  display: grid;
-  place-items: center;
-  width: 29px;
-  height: 29px;
-  border-radius: 8px;
-  background: var(--wash);
-  color: var(--accent);
-  font-size: 19px;
+  display: block;
+  flex: none;
 }
 #usb-state {
   color: var(--secondary);
