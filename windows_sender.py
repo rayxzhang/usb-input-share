@@ -13,6 +13,7 @@ import time
 import tkinter as tk
 
 from pynput import keyboard, mouse
+from display_layout import MonitorInfo, displays, valid_placement
 
 parser = argparse.ArgumentParser(description="Share Windows input with the Mac over USB-C.")
 parser.add_argument("--bus", required=True)
@@ -23,6 +24,8 @@ parser.add_argument("--mac-width", type=int, default=1728)
 parser.add_argument("--mac-height", type=int, default=1117)
 parser.add_argument("--hotkey-only", action="store_true")
 parser.add_argument("--side", choices=("left", "right", "above", "below"), default="right")
+parser.add_argument("--monitor")
+parser.add_argument("--offset", type=int, default=0)
 parser.add_argument("--stop-file", type=Path)
 parser.add_argument("--probe", action="store_true", help="Send a one-pixel cursor move.")
 args = parser.parse_args()
@@ -139,11 +142,6 @@ monitor_for_point.argtypes = [wintypes.POINT, wintypes.DWORD]
 monitor_for_point.restype = wintypes.HANDLE
 
 
-class MonitorInfo(ctypes.Structure):
-    _fields_ = [("size", wintypes.DWORD), ("bounds", wintypes.RECT),
-                ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
-
-
 user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
 
 
@@ -170,6 +168,22 @@ switch_lock = threading.RLock()
 horizontal = args.side in ("left", "right")
 positive = args.side in ("right", "below")
 entry_code = {"right": 1, "left": 2, "below": 3, "above": 4}[args.side]
+placement = None
+if args.monitor:
+    monitors = displays()
+    placement = next((item for item in monitors if item["id"] == args.monitor), None)
+    if not placement or not valid_placement(monitors, placement, args.side, args.offset,
+                                           args.mac_width, args.mac_height):
+        raise SystemExit("The saved Mac arrangement no longer fits the connected displays.")
+
+
+def placement_bounds():
+    x, y = placement["x"], placement["y"]
+    return wintypes.RECT(x, y, x + placement["width"], y + placement["height"])
+
+
+def shared_edge_contains(coordinate, mac_span, windows_span, offset):
+    return max(0, offset) <= coordinate < min(windows_span, offset + mac_span)
 
 def enqueue(kind, a=0, b=0):
     try:
@@ -185,6 +199,9 @@ def enter_mac(x, y, monitor):
                         (monitor.right - monitor.left)), args.mac_width)
     mac_y = clamp(round((y - monitor.top) * args.mac_height /
                         (monitor.bottom - monitor.top)), args.mac_height)
+    if placement:
+        mac_x = clamp(x - monitor.left - args.offset, args.mac_width)
+        mac_y = clamp(y - monitor.top - args.offset, args.mac_height)
     if horizontal:
         mac_x = 1 if positive else args.mac_width - 2
     else:
@@ -208,6 +225,9 @@ def leave_mac():
     width = entry_monitor.right - entry_monitor.left
     y = entry_monitor.top + clamp(round(mac_y * height / args.mac_height), height)
     x = entry_monitor.left + clamp(round(mac_x * width / args.mac_width), width)
+    if placement:
+        x = entry_monitor.left + clamp(mac_x + args.offset, width)
+        y = entry_monitor.top + clamp(mac_y + args.offset, height)
     if horizontal:
         x = entry_monitor.right - 3 if positive else entry_monitor.left + 3
     else:
@@ -229,7 +249,7 @@ def key_filter(message, info):
                     leave_mac()
                 else:
                     x, y = cursor.position
-                    enter_mac(x, y, monitor_bounds(x, y))
+                    enter_mac(x, y, placement_bounds() if placement else monitor_bounds(x, y))
         toggle_down = pressed
         keyboard_listener.suppress_event()
     if remote:
@@ -264,6 +284,15 @@ def mouse_filter(message, info):
             position = x if horizontal else y
             on_edge = (upper == end and position >= upper - 1 if positive
                        else lower == start and position <= lower)
+            if placement:
+                target = placement_bounds()
+                matches = (monitor.left, monitor.top, monitor.right, monitor.bottom) == (
+                    target.left, target.top, target.right, target.bottom)
+                cross = y - target.top if horizontal else x - target.left
+                windows_span = placement["height" if horizontal else "width"]
+                mac_span = args.mac_height if horizontal else args.mac_width
+                on_edge = (matches and (position >= upper - 1 if positive else position <= lower)
+                           and shared_edge_contains(cross, mac_span, windows_span, args.offset))
             if (not on_edge or
                     any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (1, 2, 4))):
                 return False
@@ -273,6 +302,12 @@ def mouse_filter(message, info):
             position, span = ((mac_x + dx, args.mac_width) if horizontal
                               else (mac_y + dy, args.mac_height))
             crossed_edge = position < 0 if positive else position >= span
+            if placement:
+                mac_cross, mac_span, windows_span = (
+                    (mac_y + dy, args.mac_height, placement["height"]) if horizontal
+                    else (mac_x + dx, args.mac_width, placement["width"]))
+                crossed_edge = crossed_edge and shared_edge_contains(
+                    clamp(mac_cross, mac_span) + args.offset, mac_span, windows_span, args.offset)
             if can_switch and not held_buttons and crossed_edge:
                 mac_x = clamp(mac_x + dx, args.mac_width)
                 mac_y = clamp(mac_y + dy, args.mac_height)

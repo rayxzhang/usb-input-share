@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   color-scheme: light dark;
   --canvas: light-dark(#f4f5f7, #1d1e21);
   --surface: light-dark(#fff, #26272b);
@@ -106,136 +106,66 @@ h2 {
 }
 .preview {
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr 52px 1fr;
-  align-items: center;
-  min-height: 199px;
-  padding: 22px clamp(15px, 6vw, 63px);
+  height: clamp(224px, 36vh, 320px);
+  overflow: hidden;
   margin-bottom: 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--preview);
 }
-.preview[data-side="above"],
-.preview[data-side="below"] {
-  grid-template-columns: 1fr;
-  grid-template-rows: auto 24px auto;
-  gap: 5px;
-}
-.preview[data-side="above"] .desktop,
-.preview[data-side="below"] .laptop {
-  grid-column: 1;
-  grid-row: 3;
-}
-.preview[data-side="above"] .laptop,
-.preview[data-side="below"] .desktop {
-  grid-column: 1;
-  grid-row: 1;
-}
-.preview[data-side="above"] .bridge,
-.preview[data-side="below"] .bridge {
-  grid-column: 1;
-  grid-row: 2;
-  transform: rotate(90deg);
-}
-.preview[data-side="above"] .display,
-.preview[data-side="below"] .display {
-  width: min(100%, 115px);
-}
-.preview[data-side="above"] .base,
-.preview[data-side="below"] .base {
-  width: 126px;
-}
-.preview[data-side="above"] .stand,
-.preview[data-side="below"] .stand {
-  width: 42px;
-}
-#mac-display {
-  touch-action: none;
-  cursor: grab;
+.device {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
   user-select: none;
 }
-#mac-display[data-dragging] {
-  position: relative;
+.device[data-target] {
+  border-color: var(--accent);
+}
+#mac-display {
   z-index: 1;
-  cursor: grabbing;
-  opacity: 0.85;
-}
-.preview[data-drop] {
-  border-color: var(--focus);
-}
-.device {
-  grid-row: 1;
-  display: grid;
-  justify-items: center;
-  min-width: 0;
-}
-.desktop {
-  grid-column: 1;
-}
-.laptop {
-  grid-column: 3;
-}
-.preview[data-side="left"] .desktop {
-  grid-column: 3;
-}
-.preview[data-side="left"] .laptop {
-  grid-column: 1;
-}
-.device span {
-  margin-top: 9px;
-  font-size: 12px;
-  color: var(--secondary);
-  font-weight: 600;
-}
-.display {
-  width: min(100%, 170px);
-  aspect-ratio: 16 / 10;
-  border: 4px solid light-dark(#333c49, #707a88);
-  border-radius: 8px;
-  background: linear-gradient(
-    145deg,
-    light-dark(#fafdff, #34445c),
-    light-dark(#afc9e8, #253244)
-  );
-  box-shadow: 0 5px 12px #0002;
-}
-.laptop .display {
-  width: min(90%, 149px);
-  background: linear-gradient(
-    145deg,
-    light-dark(#edf6ff, #516d94),
-    light-dark(#8eb7eb, #273b58)
-  );
-}
-.stand {
-  width: 34%;
-  height: 13px;
-  background: light-dark(#67727f, #8e99a7);
-  clip-path: polygon(
-    36% 0,
-    64% 0,
-    69% 74%,
-    100% 74%,
-    100% 100%,
-    0 100%,
-    0 74%,
-    31% 74%
-  );
-}
-.base {
-  width: min(100%, 166px);
-  height: 6px;
-  border-radius: 1px 1px 12px 12px;
-  background: light-dark(#788594, #929dac);
-}
-.bridge {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: center;
+  background: var(--wash);
   color: var(--accent);
-  font-size: 21px;
+  border-color: var(--accent);
+  cursor: grab;
+  touch-action: none;
 }
+#mac-display[data-dragging] {
+  cursor: grabbing;
+  opacity: 0.87;
+  box-shadow: 0 5px 18px #0002;
+}
+.layout-fields {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.layout-fields label {
+  display: grid;
+  gap: 3px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.layout-fields select,
+.layout-fields input {
+  min-width: 85px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+}
+
 .group {
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -515,10 +445,6 @@ button:disabled {
   main {
     width: calc(100% - 28px);
     padding-top: 20px;
-  }
-  .preview {
-    min-height: 150px;
-    grid-template-columns: 1fr 30px 1fr;
   }
 }
 @media (max-width: 360px) {

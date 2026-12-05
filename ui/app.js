@@ -1,48 +1,170 @@
-﻿const token = document.querySelector("meta[name=local-token]").content;
+const token = document.querySelector("meta[name=local-token]").content;
 const get = (id) => document.getElementById(id);
 const fields = ["ip", "mac", "width", "height"];
+const side = () => document.querySelector("[name=side]:checked").value;
+const stage = get("stage");
+const macDisplay = get("mac-display");
+const anchorDisplay = get("anchor-display");
+const offsetInput = get("layout-offset");
+const sides = ["left", "right", "above", "below"];
 let running = false;
 let pending = false;
 let saved = null;
-const side = () => document.querySelector("[name=side]:checked").value;
+let monitors = [];
+let placement = null;
+let frame = null;
+let drag = null;
 
 function values() {
   return {
     side: side(),
     edge: get("edge").checked,
+    monitor: placement?.monitor ?? null,
+    offset: placement?.offset ?? 0,
     ...Object.fromEntries(fields.map((id) => [id, get(id).value.trim()])),
   };
 }
-function preview() {
-  get("stage").dataset.side = side();
+
+function macSize() {
+  return {
+    width: Math.min(16384, Math.max(320, Number(get("width").value) || 1728)),
+    height: Math.min(16384, Math.max(320, Number(get("height").value) || 1117)),
+  };
 }
 
-const macDisplay = get("mac-display");
-const stage = get("stage");
-let drag = null;
+function attachedRect(monitor, edge, offset) {
+  const mac = macSize();
+  if (edge === "left" || edge === "right") {
+    const x =
+      edge === "left" ? monitor.x - mac.width : monitor.x + monitor.width;
+    return { ...mac, x, y: monitor.y + offset };
+  }
+  const y =
+    edge === "above" ? monitor.y - mac.height : monitor.y + monitor.height;
+  return { ...mac, x: monitor.x + offset, y };
+}
 
-function dropSide(event) {
-  const desktop = stage.querySelector(".desktop").getBoundingClientRect();
-  const x = event.clientX - (desktop.left + desktop.width / 2);
-  const y = event.clientY - (desktop.top + desktop.height / 2);
-  if (Math.max(Math.abs(x), Math.abs(y)) < 20) return side();
-  return Math.abs(x) >= Math.abs(y)
-    ? x < 0
-      ? "left"
-      : "right"
-    : y < 0
-      ? "above"
-      : "below";
+function overlaps(rect, other) {
+  return (
+    rect.x < other.x + other.width &&
+    rect.x + rect.width > other.x &&
+    rect.y < other.y + other.height &&
+    rect.y + rect.height > other.y
+  );
+}
+
+function snap(raw, restrictSide, restrictMonitor) {
+  let best = null;
+  for (const monitor of monitors) {
+    if (restrictMonitor && monitor.id !== restrictMonitor) continue;
+    for (const edge of sides) {
+      if (restrictSide && edge !== restrictSide) continue;
+      const horizontal = edge === "left" || edge === "right";
+      const size = horizontal ? raw.height : raw.width;
+      const span = horizontal ? monitor.height : monitor.width;
+      const origin = horizontal ? monitor.y : monitor.x;
+      const desired = (horizontal ? raw.y : raw.x) - origin;
+      const offsets = [desired, 1 - size, span - 1];
+      for (const other of monitors) {
+        const start = horizontal ? other.y : other.x;
+        offsets.push(
+          start - origin - size,
+          start - origin + (horizontal ? other.height : other.width),
+        );
+      }
+      for (const value of offsets) {
+        const offset = Math.min(
+          span - 1,
+          Math.max(1 - size, Math.round(value)),
+        );
+        const rect = attachedRect(monitor, edge, offset);
+        if (monitors.some((other) => overlaps(rect, other))) continue;
+        const distance = Math.hypot(raw.x - rect.x, raw.y - rect.y);
+        if (!best || distance < best.distance)
+          best = { monitor: monitor.id, side: edge, offset, rect, distance };
+      }
+    }
+  }
+  return best;
+}
+
+function initialPlacement() {
+  const desired = side();
+  const monitor = monitors.find((item) => item.primary) || monitors[0];
+  if (!monitor) return null;
+  const preferred =
+    monitors.find((item) => item.id === placement?.monitor) || monitor;
+  const raw = attachedRect(preferred, desired, placement?.offset ?? 0);
+  return snap(raw, desired, preferred.id) || snap(raw, desired) || snap(raw);
+}
+
+function paint(element, rect) {
+  element.style.left = frame.x + rect.x * frame.scale + "px";
+  element.style.top = frame.y + rect.y * frame.scale + "px";
+  element.style.width = rect.width * frame.scale + "px";
+  element.style.height = rect.height * frame.scale + "px";
+}
+
+function preview() {
+  if (!monitors.length || drag) return;
+  const plan = initialPlacement();
+  if (!plan) return;
+  anchorDisplay.value = plan.monitor;
+  offsetInput.value = plan.offset;
+  stage.dataset.side = plan.side;
+  const rects = [...monitors, plan.rect];
+  const left = Math.min(...rects.map((r) => r.x));
+  const right = Math.max(...rects.map((r) => r.x + r.width));
+  const top = Math.min(...rects.map((r) => r.y));
+  const bottom = Math.max(...rects.map((r) => r.y + r.height));
+  const scale = Math.min(
+    (stage.clientWidth - 36) / (right - left),
+    (stage.clientHeight - 36) / (bottom - top),
+  );
+  frame = {
+    scale,
+    x: (stage.clientWidth - (right + left) * scale) / 2,
+    y: (stage.clientHeight - (bottom + top) * scale) / 2,
+    mac: plan.rect,
+  };
+  stage.querySelectorAll("[data-monitor]").forEach((tile) => {
+    const monitor = monitors.find((item) => item.id === tile.dataset.monitor);
+    if (monitor) paint(tile, monitor);
+  });
+  paint(macDisplay, plan.rect);
+}
+
+function setLayout(plan) {
+  if (!plan) return;
+  placement = { monitor: plan.monitor, offset: plan.offset };
+  document.querySelector('[name="side"][value="' + plan.side + '"]').checked =
+    true;
+  preview();
+  refreshControls();
+}
+
+function loadDisplays(list) {
+  monitors = list;
+  list.forEach((monitor, index) => {
+    const label = "Windows " + (index + 1);
+    const tile = document.createElement("div");
+    tile.className = "device desktop";
+    tile.dataset.monitor = monitor.id;
+    tile.textContent = label;
+    stage.insertBefore(tile, macDisplay);
+    anchorDisplay.add(new Option(label, monitor.id));
+  });
 }
 
 macDisplay.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0 || drag) return;
+  if (event.button !== 0 || drag || !frame) return;
   macDisplay.setPointerCapture(event.pointerId);
   drag = {
     id: event.pointerId,
     x: event.clientX,
     y: event.clientY,
-    moved: false,
+    rect: frame.mac,
+    plan: null,
   };
 });
 
@@ -50,30 +172,49 @@ macDisplay.addEventListener("pointermove", (event) => {
   if (!drag || event.pointerId !== drag.id) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-  drag.moved = true;
+  if (!drag.plan && Math.hypot(dx, dy) < 5) return;
+  const raw = {
+    ...drag.rect,
+    x: drag.rect.x + dx / frame.scale,
+    y: drag.rect.y + dy / frame.scale,
+  };
+  drag.plan = snap(raw);
   macDisplay.dataset.dragging = "";
-  macDisplay.style.transform = "translate(" + dx + "px, " + dy + "px)";
-  stage.dataset.drop = dropSide(event);
+  paint(macDisplay, raw);
+  stage.querySelectorAll("[data-monitor]").forEach((tile) => {
+    tile.toggleAttribute(
+      "data-target",
+      drag.plan?.monitor === tile.dataset.monitor,
+    );
+  });
 });
 
 function endDrag(event) {
   if (!drag || event.pointerId !== drag.id) return;
-  if (drag.moved && event.type === "pointerup") {
-    document.querySelector(
-      '[name="side"][value="' + dropSide(event) + '"]',
-    ).checked = true;
-    preview();
-    refreshControls();
-  }
+  const plan = event.type === "pointerup" ? drag.plan : null;
   drag = null;
   delete macDisplay.dataset.dragging;
-  delete stage.dataset.drop;
-  macDisplay.style.removeProperty("transform");
+  stage
+    .querySelectorAll("[data-target]")
+    .forEach((tile) => tile.removeAttribute("data-target"));
+  if (plan) setLayout(plan);
+  else preview();
 }
+
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
   macDisplay.addEventListener(event, endDrag);
 }
+new ResizeObserver(preview).observe(stage);
+
+function choosePosition() {
+  const monitor = monitors.find((item) => item.id === anchorDisplay.value);
+  if (!monitor) return;
+  const raw = attachedRect(monitor, side(), Number(offsetInput.value) || 0);
+  const plan = snap(raw, side(), monitor.id) || snap(raw, side()) || snap(raw);
+  setLayout(plan);
+}
+anchorDisplay.addEventListener("change", choosePosition);
+offsetInput.addEventListener("change", choosePosition);
 
 window.addEventListener("pywebviewready", () => {
   const api = window.pywebview.api;
@@ -177,7 +318,7 @@ async function action(path, message) {
 }
 document
   .querySelectorAll("[name=side]")
-  .forEach((input) => input.addEventListener("change", preview));
+  .forEach((input) => input.addEventListener("change", choosePosition));
 document.addEventListener("input", refreshControls);
 get("sharing").onclick = () => action(running ? "stop" : "start", "");
 get("save").onclick = () =>
@@ -192,6 +333,10 @@ api("state")
       "[name=side][value=" + state.settings.side + "]",
     ).checked = true;
     get("edge").checked = state.settings.edge;
+    placement = state.settings.monitor
+      ? { monitor: state.settings.monitor, offset: state.settings.offset }
+      : null;
+    loadDisplays(state.displays);
     saved = JSON.stringify(values());
     preview();
     update(state);

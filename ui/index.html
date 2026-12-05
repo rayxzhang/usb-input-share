@@ -52,15 +52,7 @@
       <section aria-labelledby="arrangement">
         <h2 id="arrangement">Arrangement</h2>
         <div class="preview" id="stage" data-side="right" aria-hidden="true">
-          <div class="device desktop">
-            <div class="display"></div>
-            <div class="stand"></div>
-            <span>Windows</span>
-          </div>
-          <span class="bridge">&#8596;</span>
           <div class="device laptop" id="mac-display" title="Drag to arrange">
-            <div class="display"></div>
-            <div class="base"></div>
             <span>Mac</span>
           </div>
         </div>
@@ -69,7 +61,7 @@
             <legend class="visually-hidden">Mac position</legend>
             <div aria-hidden="true">
               <span class="label">Mac position</span>
-              <p class="hint">Drag the Mac display or choose a position.</p>
+              <p class="hint">Drag the Mac to a Windows display edge.</p>
             </div>
             <div class="segments">
               <label
@@ -94,6 +86,16 @@
               >
             </div>
           </fieldset>
+          <div class="row layout-fields">
+            <label>Windows display<select id="anchor-display"></select></label>
+            <label
+              >Edge offset<input
+                id="layout-offset"
+                type="number"
+                step="1"
+                value="0"
+            /></label>
+          </div>
           <div class="row">
             <div>
               <label class="label" for="edge">Switch at screen edge</label>

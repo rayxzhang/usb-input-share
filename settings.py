@@ -12,10 +12,12 @@ import sys
 import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from display_layout import displays, valid_placement
 
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "USB Input Share" / "settings.json"
-DEFAULTS = {"side": "right", "edge": True, "ip": "", "mac": "", "width": 1728, "height": 1117}
+DEFAULTS = {"side": "right", "edge": True, "ip": "", "mac": "", "width": 1728, "height": 1117,
+            "monitor": None, "offset": 0}
 SECRET = secrets.token_urlsafe()
 worker = None
 last_error = ""
@@ -37,8 +39,15 @@ def validate(data):
     width, height = int(data["width"]), int(data["height"])
     if not all(320 <= size <= 16384 for size in (width, height)):
         raise ValueError("Enter display dimensions between 320 and 16,384.")
+    monitor_id = data.get("monitor")
+    offset = int(data.get("offset", 0))
+    if monitor_id is not None:
+        monitors = displays()
+        monitor = next((item for item in monitors if item["id"] == monitor_id), None)
+        if not monitor or not valid_placement(monitors, monitor, data["side"], offset, width, height):
+            raise ValueError("Place the Mac against an exposed Windows display edge.")
     return {"side": data["side"], "edge": data["edge"], "ip": str(ip), "mac": mac,
-            "width": width, "height": height}
+            "width": width, "height": height, "monitor": monitor_id, "offset": offset}
 
 
 def find_device():
@@ -62,7 +71,8 @@ def state():
     running = worker is not None and worker.poll() is None
     if worker is not None and worker.poll():
         last_error = worker_log.read_text(encoding="utf-8", errors="replace").strip().split("\n")[-1]
-    return {"settings": read_settings(), "device": find_device(), "running": running, "error": last_error}
+    return {"settings": read_settings(), "displays": displays(), "device": find_device(),
+            "running": running, "error": last_error}
 
 
 def start(settings):
@@ -85,6 +95,8 @@ def start(settings):
             "--stop-file", str(stop_file)]
     if not settings["edge"]:
         args.append("--hotkey-only")
+    if settings["monitor"]:
+        args.extend(["--monitor", settings["monitor"], "--offset", str(settings["offset"])])
     stop_file.unlink(missing_ok=True)
     last_error = ""
     with worker_log.open("w", encoding="utf-8") as log:
