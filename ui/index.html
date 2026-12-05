@@ -1,0 +1,110 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="local-token" content="SESSION_TOKEN" />
+    <title>USB Input Share</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <a href="/"><i>⇄</i>USB Input Share</a
+        ><span id="usb-state">Checking USB</span>
+      </header>
+      <main>
+        <div class="heading">
+          <div>
+            <h1>Display settings</h1>
+            <p>Two computers. One keyboard and mouse.</p>
+          </div>
+          <button id="sharing" class="primary">Start sharing</button>
+        </div>
+        <section class="panel">
+          <div class="row">
+            <div>
+              <h2>Arrangement</h2>
+              <p>Choose which side of the desktop your Mac sits on.</p>
+            </div>
+            <span class="cable">USB-C</span>
+          </div>
+          <div id="stage" data-side="right" aria-hidden="true">
+            <div class="desktop">
+              <div class="screen">Windows</div>
+              <div class="stand"></div>
+            </div>
+            <div class="arrow">↔</div>
+            <div class="laptop">
+              <div class="screen">Mac</div>
+              <div class="base"></div>
+            </div>
+          </div>
+          <fieldset>
+            <legend>Mac position</legend>
+            <div class="segments">
+              <label
+                ><input name="side" type="radio" value="left" /><span
+                  >Left of Windows</span
+                ></label
+              ><label
+                ><input name="side" type="radio" value="right" checked /><span
+                  >Right of Windows</span
+                ></label
+              >
+            </div>
+          </fieldset>
+        </section>
+        <section class="panel row">
+          <div>
+            <h2 id="handoff">Edge switching</h2>
+            <p>
+              Move past the screen edge to switch computers.
+              <kbd>F12</kbd> switches manually.
+            </p>
+          </div>
+          <label class="switch"
+            ><input
+              type="checkbox"
+              id="edge"
+              checked
+              aria-labelledby="handoff" /><span></span
+          ></label>
+        </section>
+        <details class="panel" id="connection">
+          <summary>Mac connection details</summary>
+          <div class="fields">
+            <label
+              >USB IPv6 address<input
+                id="ip"
+                placeholder="fe80::…"
+                spellcheck="false" /></label
+            ><label
+              >USB Ethernet address<input
+                id="mac"
+                placeholder="00:00:00:00:00:00"
+                spellcheck="false" /></label
+            ><label
+              >Display width<input
+                id="width"
+                type="number"
+                min="320"
+                max="16384" /></label
+            ><label
+              >Display height<input
+                id="height"
+                type="number"
+                min="320"
+                max="16384"
+            /></label>
+          </div>
+        </details>
+        <footer>
+          <p role="status" id="feedback"></p>
+          <button id="save">Save settings</button>
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>
