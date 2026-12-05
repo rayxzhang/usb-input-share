@@ -20,6 +20,7 @@ DEFAULTS = {"side": "right", "edge": True, "ip": "", "mac": "", "width": 1728, "
             "monitor": None, "offset": 0}
 SECRET = secrets.token_urlsafe()
 worker = None
+worker_dimensions = None
 last_error = ""
 
 
@@ -29,9 +30,30 @@ def read_settings():
     return DEFAULTS.copy()
 
 
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_suffix(".tmp")
+    pending.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    pending.replace(path)
+
+
+def validate_layout(data, width, height):
+    side = data["side"]
+    if side not in ("left", "right", "above", "below"):
+        raise ValueError("Choose a display side.")
+    monitor_id = data.get("monitor")
+    offset = int(data.get("offset", 0))
+    if monitor_id is not None:
+        monitors = displays()
+        monitor = next((item for item in monitors if item["id"] == monitor_id), None)
+        if not monitor or not valid_placement(monitors, monitor, side, offset, width, height):
+            raise ValueError("Place the Mac against an exposed Windows display edge.")
+    return {"side": side, "monitor": monitor_id, "offset": offset}
+
+
 def validate(data):
-    if data["side"] not in ("left", "right", "above", "below") or not isinstance(data["edge"], bool):
-        raise ValueError("Choose a display side and a handoff mode.")
+    if not isinstance(data["edge"], bool):
+        raise ValueError("Choose a handoff mode.")
     ip = ipaddress.IPv6Address(data["ip"])
     mac = data["mac"].lower()
     if not ip.is_link_local or ip.scope_id or not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
@@ -39,15 +61,8 @@ def validate(data):
     width, height = int(data["width"]), int(data["height"])
     if not all(320 <= size <= 16384 for size in (width, height)):
         raise ValueError("Enter display dimensions between 320 and 16,384.")
-    monitor_id = data.get("monitor")
-    offset = int(data.get("offset", 0))
-    if monitor_id is not None:
-        monitors = displays()
-        monitor = next((item for item in monitors if item["id"] == monitor_id), None)
-        if not monitor or not valid_placement(monitors, monitor, data["side"], offset, width, height):
-            raise ValueError("Place the Mac against an exposed Windows display edge.")
-    return {"side": data["side"], "edge": data["edge"], "ip": str(ip), "mac": mac,
-            "width": width, "height": height, "monitor": monitor_id, "offset": offset}
+    return {"edge": data["edge"], "ip": str(ip), "mac": mac, "width": width, "height": height,
+            **validate_layout(data, width, height)}
 
 
 def find_device():
@@ -76,7 +91,7 @@ def state():
 
 
 def start(settings):
-    global worker, last_error
+    global worker, worker_dimensions, last_error
     if worker is not None and worker.poll() is None:
         raise ValueError("Stop sharing before changing its configuration.")
     device = find_device()
@@ -92,15 +107,17 @@ def start(settings):
     args = [*entry, "--bus", device["bus"],
             "--mac-ip", settings["ip"], "--mac-address", settings["mac"], "--side", settings["side"],
             "--mac-width", str(settings["width"]), "--mac-height", str(settings["height"]),
-            "--stop-file", str(stop_file)]
+            "--stop-file", str(stop_file), "--layout-file", str(layout_file)]
     if not settings["edge"]:
         args.append("--hotkey-only")
     if settings["monitor"]:
         args.extend(["--monitor", settings["monitor"], "--offset", str(settings["offset"])])
     stop_file.unlink(missing_ok=True)
+    layout_file.unlink(missing_ok=True)
     last_error = ""
     with worker_log.open("w", encoding="utf-8") as log:
         worker = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+    worker_dimensions = (settings["width"], settings["height"])
 
 
 def stop():
@@ -160,17 +177,26 @@ class Handler(BaseHTTPRequestHandler):
                 stop()
                 self.json(state())
                 return
-            if self.path not in ("/api/settings", "/api/start"):
+            if self.path not in ("/api/layout", "/api/settings", "/api/start"):
                 self.send_error(404)
                 return
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 4096:
                 raise ValueError("Invalid settings request.")
-            settings = validate(json.loads(self.rfile.read(size)))
-            CONFIG.parent.mkdir(parents=True, exist_ok=True)
-            pending = CONFIG.with_suffix(".tmp")
-            pending.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-            pending.replace(CONFIG)
+            data = json.loads(self.rfile.read(size))
+            if self.path == "/api/layout":
+                saved = read_settings()
+                layout = validate_layout(data, saved["width"], saved["height"])
+                active = worker is not None and worker.poll() is None
+                if active and worker_dimensions != (saved["width"], saved["height"]):
+                    validate_layout(layout, *worker_dimensions)
+                write_json(CONFIG, saved | layout)
+                if active:
+                    write_json(layout_file, layout)
+                self.json({"layout": layout})
+                return
+            settings = validate(data)
+            write_json(CONFIG, settings)
             if self.path == "/api/start":
                 start(settings)
             self.json(state())
@@ -179,8 +205,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def create_server(temporary):
-    global stop_file, worker_log, host, origin
+    global stop_file, layout_file, worker_log, host, origin
     stop_file = Path(temporary) / "stop"
+    layout_file = Path(temporary) / "layout.json"
     worker_log = Path(temporary) / "worker.log"
     server = HTTPServer(("127.0.0.1", 0), Handler)
     host = f"127.0.0.1:{server.server_port}"

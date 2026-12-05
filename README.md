@@ -1,6 +1,6 @@
 # USB Input Share
 
-Share a Windows keyboard and mouse with a Mac over a USB-C cable. Move across a shared display edge or press F12 to switch. The arrangement shows each connected Windows monitor. Drag the Mac tile against a monitor and slide it along the edge, or use the Windows display and edge offset controls. The pointer crosses along the part of the edge the two displays share. Save your changes and restart sharing to apply the new arrangement.
+Share a Windows keyboard and mouse with a Mac over a USB-C cable. Move across a shared display edge or press F12 to switch. The arrangement shows each connected Windows monitor. Drag the Mac tile against a monitor and slide it along the edge, or use the Windows display and edge offset controls. Position changes save automatically. The pointer crosses along the part of the edge the two displays share. Use **Save settings** for the other controls.
 
 This experimental release has been tested on one Windows 10 desktop and one Apple Silicon MacBook. The transport supports Apple USB device `05ac:1902` with the matching USB NCM endpoints.
 

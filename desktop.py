@@ -90,7 +90,7 @@ def main():
             try:
                 chrome = WindowChrome()
                 chrome._window = webview.create_window(
-                    "USB Input Share", url, width=790, height=740, min_size=(460, 520),
+                    "USB Input Share", url, width=790, height=780, min_size=(460, 520),
                     background_color="#f4f5f7", frameless=True, easy_drag=False, js_api=chrome,
                 )
                 chrome._window.events.shown += chrome._round_window

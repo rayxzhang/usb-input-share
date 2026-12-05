@@ -5,6 +5,7 @@ from ctypes import wintypes
 import hashlib
 import hmac
 import ipaddress
+import json
 from pathlib import Path
 import queue
 import secrets
@@ -27,6 +28,7 @@ parser.add_argument("--side", choices=("left", "right", "above", "below"), defau
 parser.add_argument("--monitor")
 parser.add_argument("--offset", type=int, default=0)
 parser.add_argument("--stop-file", type=Path)
+parser.add_argument("--layout-file", type=Path)
 parser.add_argument("--probe", action="store_true", help="Send a one-pixel cursor move.")
 args = parser.parse_args()
 if not args.discover:
@@ -165,16 +167,24 @@ edge_ready_at = 0.0
 last_windows_point = anchor
 held_buttons = set()
 switch_lock = threading.RLock()
-horizontal = args.side in ("left", "right")
-positive = args.side in ("right", "below")
-entry_code = {"right": 1, "left": 2, "below": 3, "above": 4}[args.side]
-placement = None
-if args.monitor:
-    monitors = displays()
-    placement = next((item for item in monitors if item["id"] == args.monitor), None)
-    if not placement or not valid_placement(monitors, placement, args.side, args.offset,
-                                           args.mac_width, args.mac_height):
-        raise SystemExit("The saved Mac arrangement no longer fits the connected displays.")
+
+def apply_layout(side, monitor_id, offset):
+    global horizontal, positive, entry_code, placement
+    monitor = None
+    if monitor_id:
+        monitors = displays()
+        monitor = next((item for item in monitors if item["id"] == monitor_id), None)
+        if not monitor or not valid_placement(monitors, monitor, side, offset,
+                                              args.mac_width, args.mac_height):
+            raise ValueError("The saved Mac arrangement no longer fits the connected displays.")
+    args.side, args.offset = side, offset
+    horizontal = side in ("left", "right")
+    positive = side in ("right", "below")
+    entry_code = {"right": 1, "left": 2, "below": 3, "above": 4}[side]
+    placement = monitor
+
+
+apply_layout(args.side, args.monitor, args.offset)
 
 
 def placement_bounds():
@@ -348,10 +358,23 @@ try:
     print(f"Mac is on the {args.side}. F12 toggles control.", flush=True)
     heartbeat_at = 0.0
     stop_check_at = 0.0
+    layout_revision = None
     while not failed.is_set():
-        if args.stop_file and time.monotonic() >= stop_check_at:
-            if args.stop_file.exists():
+        if time.monotonic() >= stop_check_at:
+            if args.stop_file and args.stop_file.exists():
                 break
+            if args.layout_file and not remote and args.layout_file.exists():
+                with switch_lock:
+                    if not remote:
+                        try:
+                            revision = args.layout_file.read_text(encoding="utf-8")
+                            if revision != layout_revision:
+                                layout = json.loads(revision)
+                                apply_layout(layout["side"], layout["monitor"], layout["offset"])
+                                layout_revision = revision
+                                print(f"Display position applied: {args.side}, offset {args.offset}", flush=True)
+                        except (OSError, ValueError) as error:
+                            print(f"Display position could not be applied: {error}", flush=True)
             stop_check_at = time.monotonic() + 0.2
         active = remote
         if active != cover_visible:

@@ -14,6 +14,8 @@ let monitors = [];
 let placement = null;
 let frame = null;
 let drag = null;
+let pendingLayout = null;
+let savingLayout = false;
 
 function values() {
   return {
@@ -25,10 +27,21 @@ function values() {
   };
 }
 
+function manualSettings() {
+  const {
+    side: _side,
+    monitor: _monitor,
+    offset: _offset,
+    ...manual
+  } = values();
+  return manual;
+}
+
 function macSize() {
+  const config = saved ? JSON.parse(saved) : manualSettings();
   return {
-    width: Math.min(16384, Math.max(320, Number(get("width").value) || 1728)),
-    height: Math.min(16384, Math.max(320, Number(get("height").value) || 1117)),
+    width: Math.min(16384, Math.max(320, Number(config.width) || 1728)),
+    height: Math.min(16384, Math.max(320, Number(config.height) || 1117)),
   };
 }
 
@@ -140,7 +153,28 @@ function setLayout(plan) {
   document.querySelector('[name="side"][value="' + plan.side + '"]').checked =
     true;
   preview();
+  pendingLayout = { ...placement, side: plan.side };
+  saveLayout();
+}
+
+async function saveLayout() {
+  if (savingLayout) return;
+  savingLayout = true;
   refreshControls();
+  try {
+    while (pendingLayout) {
+      const layout = pendingLayout;
+      pendingLayout = null;
+      await api("layout", layout);
+      get("feedback").textContent = "Display position saved.";
+    }
+  } catch (error) {
+    get("feedback").textContent = error.message;
+  } finally {
+    savingLayout = false;
+    refreshControls();
+    if (pendingLayout) saveLayout();
+  }
 }
 
 function loadDisplays(list) {
@@ -258,9 +292,9 @@ window.addEventListener("pywebviewready", () => {
   };
 });
 function refreshControls() {
-  const dirty = saved !== null && JSON.stringify(values()) !== saved;
-  get("save").disabled = pending || !dirty;
-  get("sharing").disabled = pending || saved === null;
+  const dirty = saved !== null && JSON.stringify(manualSettings()) !== saved;
+  get("save").disabled = pending || savingLayout || !dirty;
+  get("sharing").disabled = pending || savingLayout || saved === null;
 }
 function update(state) {
   running = state.running;
@@ -306,7 +340,16 @@ async function action(path, message) {
       throw new Error("Enter the Mac’s USB network addresses first.");
     }
     const state = await api(path, config);
-    if (path !== "stop") saved = JSON.stringify(config);
+    if (path !== "stop") {
+      const {
+        side: _side,
+        monitor: _monitor,
+        offset: _offset,
+        ...manual
+      } = config;
+      saved = JSON.stringify(manual);
+      preview();
+    }
     get("feedback").textContent = message;
     update(state);
   } catch (error) {
@@ -337,7 +380,7 @@ api("state")
       ? { monitor: state.settings.monitor, offset: state.settings.offset }
       : null;
     loadDisplays(state.displays);
-    saved = JSON.stringify(values());
+    saved = JSON.stringify(manualSettings());
     preview();
     update(state);
     refreshControls();
