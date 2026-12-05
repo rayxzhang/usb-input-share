@@ -33,8 +33,8 @@ def main():
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                webview.create_window("USB Input Share", url, width=1000, height=850,
-                                      min_size=(460, 560), background_color="#17161d")
+                webview.create_window("USB Input Share", url, width=790, height=740,
+                                      min_size=(460, 520), background_color="#f4f5f7")
                 webview.start(gui="edgechromium")
             finally:
                 server.shutdown()
