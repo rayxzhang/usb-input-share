@@ -22,7 +22,7 @@ parser.add_argument("--discover", action="store_true")
 parser.add_argument("--mac-width", type=int, default=1728)
 parser.add_argument("--mac-height", type=int, default=1117)
 parser.add_argument("--hotkey-only", action="store_true")
-parser.add_argument("--side", choices=("left", "right"), default="right")
+parser.add_argument("--side", choices=("left", "right", "above", "below"), default="right")
 parser.add_argument("--stop-file", type=Path)
 parser.add_argument("--probe", action="store_true", help="Send a one-pixel cursor move.")
 args = parser.parse_args()
@@ -167,6 +167,9 @@ edge_ready_at = 0.0
 last_windows_point = anchor
 held_buttons = set()
 switch_lock = threading.RLock()
+horizontal = args.side in ("left", "right")
+positive = args.side in ("right", "below")
+entry_code = {"right": 1, "left": 2, "below": 3, "above": 4}[args.side]
 
 def enqueue(kind, a=0, b=0):
     try:
@@ -178,12 +181,17 @@ def enqueue(kind, a=0, b=0):
 def enter_mac(x, y, monitor):
     global remote, anchor, entry_monitor, mac_x, mac_y, edge_ready_at
     entry_monitor = monitor
-    mac_x = 1 if args.side == "right" else args.mac_width - 2
+    mac_x = clamp(round((x - monitor.left) * args.mac_width /
+                        (monitor.right - monitor.left)), args.mac_width)
     mac_y = clamp(round((y - monitor.top) * args.mac_height /
                         (monitor.bottom - monitor.top)), args.mac_height)
+    if horizontal:
+        mac_x = 1 if positive else args.mac_width - 2
+    else:
+        mac_y = 1 if positive else args.mac_height - 2
     anchor = ((monitor.left + monitor.right) // 2, (monitor.top + monitor.bottom) // 2)
     edge_ready_at = time.monotonic() + 0.2
-    enqueue("v", 1 if args.side == "right" else 2, mac_y)
+    enqueue("v", entry_code, mac_y if horizontal else mac_x)
     remote = True
     cursor.position = anchor
     print("Mac input active", flush=True)
@@ -197,8 +205,13 @@ def leave_mac():
     remote = False
     edge_ready_at = time.monotonic() + 0.2
     height = entry_monitor.bottom - entry_monitor.top
+    width = entry_monitor.right - entry_monitor.left
     y = entry_monitor.top + clamp(round(mac_y * height / args.mac_height), height)
-    x = entry_monitor.right - 3 if args.side == "right" else entry_monitor.left + 3
+    x = entry_monitor.left + clamp(round(mac_x * width / args.mac_width), width)
+    if horizontal:
+        x = entry_monitor.right - 3 if positive else entry_monitor.left + 3
+    else:
+        y = entry_monitor.bottom - 3 if positive else entry_monitor.top + 3
     last_windows_point = (x, y)
     cursor.position = last_windows_point
     print("Windows input active", flush=True)
@@ -238,23 +251,30 @@ def mouse_filter(message, info):
                 return False
             previous_x, previous_y = last_windows_point
             last_windows_point = (x, y)
-            moving_away = x < previous_x if args.side == "right" else x > previous_x
-            if not can_switch or moving_away or (x == previous_x and y != previous_y):
+            axis_delta = x - previous_x if horizontal else y - previous_y
+            cross_delta = y - previous_y if horizontal else x - previous_x
+            moving_away = axis_delta < 0 if positive else axis_delta > 0
+            if not can_switch or moving_away or (axis_delta == 0 and cross_delta != 0):
                 return False
             monitor = monitor_bounds(x, y)
-            left_edge = user32.GetSystemMetrics(76)
-            right_edge = left_edge + user32.GetSystemMetrics(78)
-            on_edge = (monitor.right == right_edge and x >= monitor.right - 1
-                       if args.side == "right" else monitor.left == left_edge and x <= left_edge)
+            start = user32.GetSystemMetrics(76 if horizontal else 77)
+            end = start + user32.GetSystemMetrics(78 if horizontal else 79)
+            lower, upper = ((monitor.left, monitor.right) if horizontal
+                            else (monitor.top, monitor.bottom))
+            position = x if horizontal else y
+            on_edge = (upper == end and position >= upper - 1 if positive
+                       else lower == start and position <= lower)
             if (not on_edge or
                     any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (1, 2, 4))):
                 return False
             enter_mac(x, y, monitor)
         elif message == 512:
             dx, dy = x - anchor[0], y - anchor[1]
-            crossed_edge = (mac_x + dx < 0 if args.side == "right"
-                            else mac_x + dx >= args.mac_width)
+            position, span = ((mac_x + dx, args.mac_width) if horizontal
+                              else (mac_y + dy, args.mac_height))
+            crossed_edge = position < 0 if positive else position >= span
             if can_switch and not held_buttons and crossed_edge:
+                mac_x = clamp(mac_x + dx, args.mac_width)
                 mac_y = clamp(mac_y + dy, args.mac_height)
                 leave_mac()
             elif dx or dy:

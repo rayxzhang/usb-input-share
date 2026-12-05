@@ -10,7 +10,7 @@
   </head>
   <body>
     <header class="toolbar">
-      <div class="identity">
+      <div class="identity pywebview-drag-region" id="title-drag">
         <span class="app-icon" aria-hidden="true">&#8596;</span
         ><span>USB Input Share</span>
       </div>
@@ -19,6 +19,32 @@
         <button id="sharing" class="primary" type="button" disabled>
           Start sharing
         </button>
+        <div class="window-controls" id="window-controls" hidden>
+          <button
+            type="button"
+            id="window-minimize"
+            aria-label="Minimize"
+            title="Minimize"
+          >
+            <span class="minimize-icon"></span>
+          </button>
+          <button
+            type="button"
+            id="window-maximize"
+            aria-label="Maximize"
+            title="Maximize"
+          >
+            <span class="maximize-icon"></span>
+          </button>
+          <button
+            type="button"
+            id="window-close"
+            aria-label="Close"
+            title="Close"
+          >
+            <span class="close-icon"></span>
+          </button>
+        </div>
       </div>
     </header>
     <main>
@@ -32,7 +58,7 @@
             <span>Windows</span>
           </div>
           <span class="bridge">&#8596;</span>
-          <div class="device laptop">
+          <div class="device laptop" id="mac-display" title="Drag to arrange">
             <div class="display"></div>
             <div class="base"></div>
             <span>Mac</span>
@@ -41,7 +67,10 @@
         <div class="group">
           <fieldset class="row">
             <legend class="visually-hidden">Mac position</legend>
-            <span class="label" aria-hidden="true">Mac position</span>
+            <div aria-hidden="true">
+              <span class="label">Mac position</span>
+              <p class="hint">Drag the Mac display or choose a position.</p>
+            </div>
             <div class="segments">
               <label
                 ><input name="side" type="radio" value="left" /><span
@@ -51,6 +80,16 @@
               <label
                 ><input name="side" type="radio" value="right" checked /><span
                   >Right</span
+                ></label
+              >
+              <label
+                ><input name="side" type="radio" value="above" /><span
+                  >Above</span
+                ></label
+              >
+              <label
+                ><input name="side" type="radio" value="below" /><span
+                  >Below</span
                 ></label
               >
             </div>
@@ -117,5 +156,11 @@
         <button id="save" type="button" disabled>Save settings</button>
       </footer>
     </main>
+    <div
+      class="resize-handle"
+      id="window-resize"
+      hidden
+      aria-hidden="true"
+    ></div>
   </body>
 </html>

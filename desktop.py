@@ -6,6 +6,61 @@ import tempfile
 import threading
 
 
+class WindowChrome:
+    def minimize(self):
+        self._window.minimize()
+
+    def toggle_maximize(self):
+        from System.Windows.Forms import Screen
+
+        form = self._window.native
+        if str(form.WindowState) == "Maximized":
+            self._window.restore()
+        else:
+            self._invoke(lambda: setattr(form, "MaximizedBounds", Screen.FromControl(form).WorkingArea))
+            self._window.maximize()
+        return str(form.WindowState) == "Maximized"
+
+    def close(self):
+        self._window.destroy()
+
+    def resize(self, width, height):
+        self._window.resize(max(460, int(width)), max(520, int(height)))
+
+    def _invoke(self, action):
+        from System import Action
+
+        self._window.native.Invoke(Action(action))
+
+    def _round_window(self):
+        import ctypes
+        from ctypes import wintypes
+
+        form = self._window.native
+        user32 = ctypes.windll.user32
+        gdi = ctypes.windll.gdi32
+        user32.SetWindowRgn.argtypes = (wintypes.HWND, wintypes.HANDLE, wintypes.BOOL)
+        gdi.CreateRoundRectRgn.restype = wintypes.HANDLE
+        gdi.DeleteObject.argtypes = (wintypes.HANDLE,)
+
+        def update_region(*_):
+            handle = form.Handle.ToInt32()
+            state = str(form.WindowState)
+            if state == "Maximized":
+                user32.SetWindowRgn(handle, None, True)
+            elif state == "Normal":
+                diameter = round(28 * user32.GetDpiForWindow(handle) / 96)
+                region = gdi.CreateRoundRectRgn(0, 0, form.Width + 1, form.Height + 1, diameter, diameter)
+                if region and not user32.SetWindowRgn(handle, region, True):
+                    gdi.DeleteObject(region)
+
+        def attach():
+            form.Resize += update_region
+            update_region()
+
+        self._invoke(attach)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--sender":
         del sys.argv[1]
@@ -33,8 +88,12 @@ def main():
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                webview.create_window("USB Input Share", url, width=790, height=740,
-                                      min_size=(460, 520), background_color="#f4f5f7")
+                chrome = WindowChrome()
+                chrome._window = webview.create_window(
+                    "USB Input Share", url, width=790, height=740, min_size=(460, 520),
+                    background_color="#f4f5f7", frameless=True, easy_drag=False, js_api=chrome,
+                )
+                chrome._window.events.shown += chrome._round_window
                 webview.start(gui="edgechromium")
             finally:
                 server.shutdown()

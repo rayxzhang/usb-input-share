@@ -28,7 +28,7 @@ def read_settings():
 
 
 def validate(data):
-    if data["side"] not in ("left", "right") or not isinstance(data["edge"], bool):
+    if data["side"] not in ("left", "right", "above", "below") or not isinstance(data["edge"], bool):
         raise ValueError("Choose a display side and a handoff mode.")
     ip = ipaddress.IPv6Address(data["ip"])
     mac = data["mac"].lower()

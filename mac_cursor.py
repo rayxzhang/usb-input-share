@@ -22,8 +22,14 @@ class Point(ct.Structure):
 
 core.CGWarpMouseCursorPosition.argtypes = [Point]
 core.CGMainDisplayID.restype = ct.c_uint32
-core.CGDisplayPixelsWide.argtypes = [ct.c_uint32]
-core.CGDisplayPixelsWide.restype = ct.c_size_t
+
+
+class Bounds(ct.Structure):
+    _fields_ = [("origin", Point), ("size", Point)]
+
+
+core.CGDisplayBounds.argtypes = [ct.c_uint32]
+core.CGDisplayBounds.restype = Bounds
 connection = core._CGSDefaultConnection()
 property_name = foundation.CFStringCreateWithCString(None, b"SetsCursorInBackground", 0x08000100)
 try:
@@ -70,7 +76,7 @@ try:
         if not hmac.compare_digest(hmac.digest(key, body, hashlib.sha256), tag):
             continue
         fields = body.split()
-        if len(fields) != 5 or fields[2] != b"v" or fields[3] not in (b"0", b"1", b"2"):
+        if len(fields) != 5 or fields[2] != b"v" or fields[3] not in (b"0", b"1", b"2", b"3", b"4"):
             continue
         stamp = float(fields[0])
         if not abs(time.time() - stamp) <= 5 or fields[1] in seen:
@@ -82,9 +88,14 @@ try:
             previous_motion = motion_count()
             hidden = core.CGDisplayHideCursor(0) == 0
             handoff_finished_at = time.monotonic() + 0.12
-        elif fields[3] in (b"1", b"2"):
-            x = 1 if fields[3] == b"1" else core.CGDisplayPixelsWide(core.CGMainDisplayID()) - 2
-            core.CGWarpMouseCursorPosition(Point(x, int(fields[4])))
+        elif fields[3] != b"0":
+            bounds = core.CGDisplayBounds(core.CGMainDisplayID()).size
+            offset = int(fields[4])
+            if fields[3] in (b"1", b"2"):
+                x, y = (1 if fields[3] == b"1" else bounds.x - 2), offset
+            else:
+                x, y = offset, (1 if fields[3] == b"3" else bounds.y - 2)
+            core.CGWarpMouseCursorPosition(Point(x, y))
             if hidden and not core.CGDisplayShowCursor(0):
                 hidden = False
 finally:
