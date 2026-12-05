@@ -267,7 +267,35 @@ window.addEventListener("pywebviewready", () => {
     resize.hidden = maximized;
   }
   maximize.onclick = toggleMaximize;
-  get("title-drag").ondblclick = toggleMaximize;
+  const titleBar = get("title-drag");
+  const canDragTitle = (event) => !event.target.closest("button");
+  let titleDrag = null;
+  titleBar.addEventListener("pointerdown", (event) => {
+    if (event.button === 0 && canDragTitle(event)) {
+      titleDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      titleBar.setPointerCapture(event.pointerId);
+    }
+  });
+  titleBar.addEventListener("pointermove", (event) => {
+    if (!titleDrag || titleDrag.id !== event.pointerId) return;
+    if (!(event.buttons & 1)) {
+      titleDrag = null;
+      return;
+    }
+    if (
+      Math.hypot(event.clientX - titleDrag.x, event.clientY - titleDrag.y) < 4
+    )
+      return;
+    const { x, y } = titleDrag;
+    titleDrag = null;
+    api.drag_window(x, y);
+  });
+  titleBar.addEventListener("lostpointercapture", () => {
+    titleDrag = null;
+  });
+  titleBar.ondblclick = (event) => {
+    if (canDragTitle(event)) toggleMaximize();
+  };
   let sizing = null;
   let frame = 0;
   resize.onpointerdown = (event) => {

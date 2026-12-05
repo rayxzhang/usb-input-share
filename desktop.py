@@ -7,6 +7,40 @@ import threading
 
 
 class WindowChrome:
+    def drag_window(self, offset_x, offset_y):
+        import ctypes
+        from ctypes import wintypes
+        from System.Windows.Forms import Timer
+
+        form = self._window.native
+        user32 = ctypes.windll.user32
+
+        def start():
+            if str(form.WindowState) != "Normal" or getattr(self, "_drag_timer", None):
+                return
+            timer = Timer()
+            timer.Interval = 15
+            self._drag_timer = timer
+
+            def move(*_):
+                if form.IsDisposed or not user32.GetAsyncKeyState(1) & 0x8000:
+                    timer.Stop()
+                    timer.Dispose()
+                    self._drag_timer = None
+                    return
+                pointer = wintypes.POINT()
+                if user32.GetCursorPos(ctypes.byref(pointer)):
+                    handle = form.Handle.ToInt32()
+                    scale = user32.GetDpiForWindow(handle) / 96
+                    x = pointer.x - round(offset_x * scale)
+                    y = pointer.y - round(offset_y * scale)
+                    user32.SetWindowPos(handle, None, x, y, 0, 0, 0x0015)
+
+            timer.Tick += move
+            timer.Start()
+
+        self._invoke(start)
+
     def minimize(self):
         self._window.minimize()
 
