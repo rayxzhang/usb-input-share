@@ -17,7 +17,7 @@ from display_layout import displays, valid_placement
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "USB Input Share" / "settings.json"
 DEFAULTS = {"side": "right", "edge": True, "ip": "", "mac": "", "width": 1728, "height": 1117,
-            "monitor": None, "offset": 0}
+            "monitor": None, "offset": 0, "file_clipboard": False}
 SECRET = secrets.token_urlsafe()
 worker = None
 worker_dimensions = None
@@ -62,6 +62,7 @@ def validate(data):
     if not all(320 <= size <= 16384 for size in (width, height)):
         raise ValueError("Enter display dimensions between 320 and 16,384.")
     return {"edge": data["edge"], "ip": str(ip), "mac": mac, "width": width, "height": height,
+            "file_clipboard": data.get("file_clipboard") is True,
             **validate_layout(data, width, height)}
 
 
@@ -110,6 +111,8 @@ def start(settings):
             "--stop-file", str(stop_file), "--layout-file", str(layout_file)]
     if not settings["edge"]:
         args.append("--hotkey-only")
+    if settings["file_clipboard"]:
+        args.append("--file-clipboard")
     if settings["monitor"]:
         args.extend(["--monitor", settings["monitor"], "--offset", str(settings["offset"])])
     stop_file.unlink(missing_ok=True)

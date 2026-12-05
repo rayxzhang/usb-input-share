@@ -21,6 +21,7 @@ function values() {
   return {
     side: side(),
     edge: get("edge").checked,
+    file_clipboard: get("file-clipboard").checked,
     monitor: placement?.monitor ?? null,
     offset: placement?.offset ?? 0,
     ...Object.fromEntries(fields.map((id) => [id, get(id).value.trim()])),
@@ -404,6 +405,7 @@ api("state")
       "[name=side][value=" + state.settings.side + "]",
     ).checked = true;
     get("edge").checked = state.settings.edge;
+    get("file-clipboard").checked = state.settings.file_clipboard;
     placement = state.settings.monitor
       ? { monitor: state.settings.monitor, offset: state.settings.offset }
       : null;

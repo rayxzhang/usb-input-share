@@ -4,7 +4,6 @@ import ctypes
 from ctypes import wintypes
 import hashlib
 import hmac
-import ipaddress
 import json
 from pathlib import Path
 import queue
@@ -15,6 +14,9 @@ import tkinter as tk
 
 from pynput import keyboard, mouse
 from display_layout import MonitorInfo, displays, valid_placement
+from file_clipboard import FileClipboard
+from usb_datagrams import UsbDatagrams
+from usb_transport import UsbTransport
 
 parser = argparse.ArgumentParser(description="Share Windows input with the Mac over USB-C.")
 parser.add_argument("--bus", required=True)
@@ -29,6 +31,7 @@ parser.add_argument("--monitor")
 parser.add_argument("--offset", type=int, default=0)
 parser.add_argument("--stop-file", type=Path)
 parser.add_argument("--layout-file", type=Path)
+parser.add_argument("--file-clipboard", action="store_true")
 parser.add_argument("--probe", action="store_true", help="Send a one-pixel cursor move.")
 args = parser.parse_args()
 if not args.discover:
@@ -38,84 +41,33 @@ if not args.discover:
     if len(key) != 32:
         raise SystemExit("Invalid pairing key")
 
-import socket,struct
-s=socket.create_connection(("127.0.0.1",3240),4)
-def read(n):
-    r=bytearray()
-    while len(r)<n:
-        b=s.recv(n-len(r))
-        if not b: raise RuntimeError("USB/IP connection closed")
-        r.extend(b)
-    return bytes(r)
-s.sendall(struct.pack("!HHI32s",0x111,0x8003,0,args.bus.encode("ascii")))
-v,c,status=struct.unpack("!HHI",read(8))
-if status: raise RuntimeError(f"USB/IP import status {status}")
-info=read(312)
-bus,device,speed=struct.unpack_from("!III",info,288)
-print("Attached:",bus,device,speed)
-seq=0
-def urb(ep,read_dir,payload=b"",length=0,setup=b"\0"*8):
-    global seq
-    seq+=1
-    s.sendall(struct.pack("!10I8s",1,seq,(bus<<16)|device,read_dir,ep,0,length if read_dir else len(payload),0,0,0,setup)+payload)
-    cmd,reply,_,_,_,st,actual,*_=struct.unpack("!5Ii4I8s",read(48))
-    if cmd!=3 or reply!=seq: raise RuntimeError((cmd,reply,seq))
-    data=read(actual) if read_dir and actual else b""
-    return st,data
-def ctrl(t,r,v,i,n=0,p=b""):
-    return urb(0,int(bool(t&128)),p,n,struct.pack("<BBHHH",t,r,v,i,n or len(p)))
-
-def check_control(*request):
-    status, data = ctrl(*request)
-    if status:
-        raise OSError(f"USB control transfer failed: {status}")
-    return data
-
-check_control(0, 9, 1, 0)
-check_control(0xa1, 0x80, 0, 0, 28)
-check_control(1, 11, 1, 1)
-
+transport = UsbTransport(args.bus)
+print("Attached to the Mac USB interface.", flush=True)
 if args.discover:
     print("USB interface active. Run ifconfig on the Mac. Press Enter here when done.", flush=True)
     try:
         input()
     finally:
-        s.close()
+        transport.close()
     raise SystemExit(0)
 
-source_ip = ipaddress.IPv6Address("fe80::1234").packed
-target_ip = ipaddress.IPv6Address(args.mac_ip).packed
-ethernet = bytes.fromhex(args.mac_address.replace(":", "") + "02000000123486dd")
+wire = UsbDatagrams(transport, args.mac_ip, args.mac_address)
 sequence = secrets.randbits(62)
 
-def checksum(raw):
-    if len(raw) % 2:
-        raw += b"\0"
-    accumulator = sum(struct.unpack(f"!{len(raw) // 2}H", raw))
-    while accumulator >> 16:
-        accumulator = (accumulator & 65535) + (accumulator >> 16)
-    return (~accumulator) & 65535 or 65535
 
 def send(kind, a=0, b=0):
     global sequence
     sequence += 1
     body = f"{time.time():.3f} {sequence} {kind} {a} {b}".encode("ascii")
-    payload = body + hmac.digest(key, body, hashlib.sha256)
-    destination = 45557 if kind == "v" else 45555
-    datagram = struct.pack("!HHHH", 45556, destination, 8 + len(payload), 0) + payload
-    header = source_ip + target_ip + struct.pack("!I3xB", len(datagram), 17)
-    datagram = datagram[:6] + struct.pack("!H", checksum(header + datagram)) + datagram[8:]
-    frame = ethernet + struct.pack("!IHBB", 6 << 28, len(datagram), 17, 64) + source_ip + target_ip + datagram
-    ntb = struct.pack("<4sHHHH", b"NCMH", 12, sequence & 65535, 28 + len(frame), 12)
-    ntb += struct.pack("<4sHHHHHH", b"NCM0", 16, 0, 28, len(frame), 0, 0) + frame
-    status, _ = urb(1, 0, ntb)
-    if status:
-        raise OSError(f"USB input transfer failed: {status}")
+    wire.send(45557 if kind == "v" else 45555, body + hmac.digest(key, body, hashlib.sha256))
+
 
 if args.probe:
-    time.sleep(2)
-    send("m", 1, 0)
-    s.close()
+    try:
+        time.sleep(2)
+        send("m", 1, 0)
+    finally:
+        transport.close()
     raise SystemExit(0)
 
 # Windows virtual-key codes to macOS ANSI virtual key codes.
@@ -138,6 +90,7 @@ toggle_down = False
 failed = threading.Event()
 cursor = mouse.Controller()
 user32 = ctypes.windll.user32
+user32.GetForegroundWindow.restype = wintypes.HWND
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 monitor_for_point = user32.MonitorFromPoint
 monitor_for_point.argtypes = [wintypes.POINT, wintypes.DWORD]
@@ -169,6 +122,10 @@ edge_ready_at = 0.0
 last_windows_point = anchor
 held_buttons = set()
 switch_lock = threading.RLock()
+file_peer = None
+file_actions = queue.SimpleQueue()
+mac_paste_request = None
+consumed_paste = False
 
 def apply_layout(side, monitor_id, offset):
     global horizontal, positive, entry_code, placement
@@ -256,10 +213,27 @@ def leave_mac(*, via_hotkey=False):
 
 
 def key_filter(message, info):
-    global toggle_down
+    global toggle_down, consumed_paste, mac_paste_request
     if failed.is_set():
         return False
     pressed = message in (0x100, 0x104)
+    if file_peer and info.vkCode == 86 and not info.flags & 0x10:
+        if pressed and not consumed_paste:
+            modifier = (user32.GetAsyncKeyState(0x5B) | user32.GetAsyncKeyState(0x5C)
+                        if remote else user32.GetAsyncKeyState(0x11))
+            if modifier & 0x8000:
+                if remote and (mac_paste_request or (file_peer.local_offer and
+                               time.monotonic() - file_peer.last_peer_packet <= 4)):
+                    if not mac_paste_request:
+                        mac_paste_request = secrets.token_hex(16)
+                        file_actions.put(("request", mac_paste_request))
+                    consumed_paste = True
+                elif not remote and (file_peer.pasting or file_peer.paste(user32.GetForegroundWindow())):
+                    consumed_paste = True
+        if consumed_paste:
+            if not pressed:
+                consumed_paste = False
+            keyboard_listener.suppress_event()
     if info.vkCode == 123:
         if pressed and not toggle_down:
             with switch_lock:
@@ -361,6 +335,28 @@ extended_style = -20
 user32.SetWindowLongW(window_id, extended_style,
                       user32.GetWindowLongW(window_id, extended_style) | 0x08000080)
 cover_visible = False
+if args.file_clipboard:
+    import windows_clipboard
+
+    def clipboard_complete(target, result):
+        file_actions.put(("windows", (target, result)))
+
+    def peer_command(kind, message):
+        if kind == "paste-result":
+            file_actions.put(("mac", (message.get("id"), message.get("status"))))
+
+    file_peer = FileClipboard(key, lambda data: wire.send(45558, data),
+                              windows_clipboard.sequence, clipboard_complete, peer_command)
+
+    def receive_files():
+        try:
+            for payload in wire.receive(45559):
+                file_peer.feed(payload)
+        except OSError:
+            pass
+
+    threading.Thread(target=receive_files, daemon=True).start()
+
 try:
     keyboard_listener.start()
     mouse_listener.start()
@@ -368,6 +364,8 @@ try:
     heartbeat_at = 0.0
     stop_check_at = 0.0
     layout_revision = None
+    clipboard_at = 0.0
+    mac_request_at = 0.0
     while not failed.is_set():
         if time.monotonic() >= stop_check_at:
             if args.stop_file and args.stop_file.exists():
@@ -395,6 +393,51 @@ try:
                 cursor_cover.withdraw()
             cover_visible = active
         cursor_cover.update()
+        if file_peer and time.monotonic() >= clipboard_at:
+            revision = windows_clipboard.sequence()
+            paths = windows_clipboard.files() if revision != file_peer.last_sequence else []
+            if paths is not None:
+                file_peer.observe(revision, paths)
+            clipboard_at = time.monotonic() + .65
+        try:
+            target, result = file_actions.get_nowait()
+        except queue.Empty:
+            pass
+        else:
+            if target == "request":
+                mac_request_at = time.monotonic()
+                file_peer.control("paste", id=result)
+            elif target == "windows":
+                destination_window, result = result
+                if isinstance(result, Exception):
+                    print(f"File paste failed: {result}", flush=True)
+                elif not remote:
+                    try:
+                        windows_clipboard.publish(result, window_id)
+                        with file_peer.lock:
+                            file_peer.local_offer = None
+                            file_peer.last_sequence = windows_clipboard.sequence()
+                        if user32.GetForegroundWindow() == destination_window:
+                            controller = keyboard.Controller()
+                            with controller.pressed(keyboard.Key.ctrl):
+                                controller.tap("v")
+                    except OSError as error:
+                        print(f"Could not publish copied files: {error}", flush=True)
+            elif target == "mac":
+                request, status = result
+                if request == mac_paste_request:
+                    mac_paste_request = None
+                    if remote and status in ("ready", "skipped"):
+                        for code, down in ((55, 1), (9, 1), (9, 0), (55, 0)):
+                            enqueue("k", code, down)
+                    elif status == "failed":
+                        print("File paste failed on the Mac.", flush=True)
+        if mac_paste_request and mac_request_at and time.monotonic() - mac_request_at > 1:
+            if time.monotonic() - file_peer.last_peer_packet <= 4:
+                file_peer.control("paste", id=mac_paste_request)
+                mac_request_at = time.monotonic()
+            else:
+                mac_paste_request = None
         try:
             event = events.get(timeout=0.01)
         except queue.Empty:
@@ -405,6 +448,8 @@ try:
             send(*event)
 finally:
     failed.set()
+    if file_peer:
+        file_peer.closed.set()
     keyboard_listener.stop()
     mouse_listener.stop()
     cursor_cover.destroy()
@@ -412,4 +457,4 @@ finally:
         send("r")
     except OSError:
         pass
-    s.close()
+    transport.close()

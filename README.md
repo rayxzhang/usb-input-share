@@ -21,6 +21,12 @@ Install the dependencies with `python -m pip install -r requirements.txt pyinsta
 
 The Windows sender uses the ANSI keyboard layout and targets the Mac's main display. Cursor hiding uses an undocumented macOS API and may change after a system update.
 
+## Copy and paste files
+
+Enable **File clipboard sharing** under **Mac connection details**, save, and restart sharing. Copy regular files in Explorer or Finder, switch computers, then paste in a folder using the shared keyboard. Use **Ctrl+V** on Windows and **Windows key+V** on the Mac, where the Windows key acts as Command.
+
+The clipboard feature supports up to eight regular files, each up to 256 MiB. Views stages the received files in `Downloads/Views` so the destination can paste them. Plain text, directories, and paste requests from the Mac's built-in keyboard are outside this preview.
+
 ## License
 
 The project code uses the [MIT License](LICENSE). Install the third-party dependencies separately. [pynput](https://github.com/moses-palmer/pynput) uses LGPL-3.0 and [usbipd-win](https://github.com/dorssel/usbipd-win) uses GPL-3.0.
