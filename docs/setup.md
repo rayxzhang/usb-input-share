@@ -7,7 +7,7 @@ This guide sets up a Windows desktop as the keyboard and mouse host and a Mac as
 - Get a USB‑C cable that carries data and connect the computers directly.
 - On Windows, install Python 3.10 or later with Tk, Microsoft Edge WebView2 Runtime, and [usbipd-win](https://github.com/dorssel/usbipd-win). To install usbipd-win with Windows Package Manager, run `winget install --id dorssel.usbipd-win --exact`.
 - On the Mac, install the Xcode command-line tools with `xcode-select --install` if needed. Check that `swiftc --version` and `python3 --version` run.
-- Clone or download the [Views source](https://github.com/rayxzhang/usb-input-share) onto both computers. Run the following project commands from the source directory.
+- Clone or download the [Views source](https://github.com/rayxzhang/views) onto both computers. Run the following project commands from the source directory.
 
 Views has been tested on a Windows 10 desktop and an Apple Silicon MacBook. This preview expects USB device `05ac:1902` with the matching USB NCM interfaces. Cable and hardware compatibility can vary.
 
