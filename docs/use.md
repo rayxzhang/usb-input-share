@@ -14,11 +14,17 @@ Start with [Set up Views over USB‑C](setup.md). Leave the Views window open on
 1. In **Mac connection details**, enable **File clipboard sharing**. Select **Save settings**, then stop and start sharing.
 2. In Explorer or Finder, select and copy the files you want to transfer.
 3. Switch computers and open the destination folder.
-4. Paste from the shared keyboard. Use **Ctrl+V** on Windows or **Windows key+V** on the Mac. When controlling the Mac, the Windows key acts as Command.
+4. Press **Ctrl+V** on the shared keyboard in the destination folder. The same shortcut works on Windows and on the Mac.
 
 Views requests the file contents when you paste and stages them in `Downloads/Views` on the destination computer. Leave the destination folder active while the files arrive. If you switch apps during the transfer, you may need to paste again in the intended folder.
 
 The preview supports up to eight regular files, each up to 256 MiB. It does not share plain text or folders. Paste requests from the Mac's built-in keyboard are outside this preview.
+
+## Use PC shortcuts on the Mac
+
+- Use **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+A**, **Ctrl+Z**, **Ctrl+S**, and **Ctrl+F** as you would on Windows. Views sends Command in place of Ctrl while you control the Mac.
+- Press **Ctrl+Y** to redo.
+- Press **Print Screen** to copy a full Mac screenshot to the Mac clipboard. Press **Win+Shift+S** to select an area and copy it there.
 
 ## Stop or resume sharing
 

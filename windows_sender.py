@@ -15,6 +15,7 @@ import tkinter as tk
 from pynput import keyboard, mouse
 from display_layout import MonitorInfo, displays, valid_placement
 from file_clipboard import FileClipboard
+from pc_shortcuts import PCShortcuts
 from peer_discovery import ALL_NODES, ALL_NODES_MAC, MAC_PORT, WINDOWS_PORT, challenge, peer_name
 from usb_datagrams import UsbDatagrams, receive_packets
 from usb_transport import UsbTransport
@@ -127,6 +128,7 @@ keycodes.update({
     163: 62, 164: 58, 165: 61, 186: 41, 187: 24, 188: 43, 189: 27,
     190: 47, 191: 44, 192: 50, 219: 33, 220: 42, 221: 30, 222: 39,
 })
+shortcuts = PCShortcuts(keycodes)
 button_messages = {513: (0, 1), 514: (0, 0), 516: (1, 1), 517: (1, 0), 519: (2, 1), 520: (2, 0)}
 events = queue.Queue(maxsize=512)
 remote = False
@@ -235,6 +237,7 @@ def leave_mac(*, via_hotkey=False):
     last_mac_position = (mac_x, mac_y)
     enqueue("v", 0)
     enqueue("r")
+    shortcuts.reset()
     held_buttons.clear()
     remote = False
     edge_ready_at = time.monotonic() + 0.2
@@ -261,9 +264,8 @@ def key_filter(message, info):
     pressed = message in (0x100, 0x104)
     if file_peer and info.vkCode == 86 and not info.flags & 0x10:
         if pressed and not consumed_paste:
-            modifier = (user32.GetAsyncKeyState(0x5B) | user32.GetAsyncKeyState(0x5C)
-                        if remote else user32.GetAsyncKeyState(0x11))
-            if modifier & 0x8000:
+            modifier = shortcuts.command_held if remote else bool(user32.GetAsyncKeyState(0x11) & 0x8000)
+            if modifier:
                 if remote and (mac_paste_request or (file_peer.local_offer and
                                time.monotonic() - file_peer.last_peer_packet <= 4)):
                     if not mac_paste_request:
@@ -288,9 +290,8 @@ def key_filter(message, info):
         toggle_down = pressed
         keyboard_listener.suppress_event()
     if remote:
-        code = keycodes.get(info.vkCode)
-        if code is not None:
-            enqueue("k", code, int(pressed))
+        for code, down in shortcuts.translate(info.vkCode, pressed):
+            enqueue("k", code, down)
         keyboard_listener.suppress_event()
     return False
 
