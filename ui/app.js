@@ -8,6 +8,8 @@ const anchorDisplay = get("anchor-display");
 const offsetInput = get("layout-offset");
 const sides = ["left", "right", "above", "below"];
 let running = false;
+let requested = false;
+let deviceOptions = "";
 let pending = false;
 let saved = null;
 let monitors = [];
@@ -20,22 +22,20 @@ let savingLayout = false;
 function values() {
   return {
     side: side(),
-    edge: get("edge").checked,
-    file_clipboard: get("file-clipboard").checked,
     monitor: placement?.monitor ?? null,
     offset: placement?.offset ?? 0,
-    ...Object.fromEntries(fields.map((id) => [id, get(id).value.trim()])),
+    device_bus: get("mac-device").value,
+    ...manualSettings(),
   };
 }
 
 function manualSettings() {
-  const {
-    side: _side,
-    monitor: _monitor,
-    offset: _offset,
-    ...manual
-  } = values();
-  return manual;
+  return {
+    edge: get("edge").checked,
+    file_clipboard: get("file-clipboard").checked,
+    manual_peer: get("manual-peer").checked,
+    ...Object.fromEntries(fields.map((id) => [id, get(id).value.trim()])),
+  };
 }
 
 function macSize() {
@@ -324,23 +324,42 @@ function refreshControls() {
   const dirty = saved !== null && JSON.stringify(manualSettings()) !== saved;
   get("save").disabled = pending || savingLayout || !dirty;
   get("sharing").disabled = pending || savingLayout || saved === null;
+  get("mac-device").disabled = pending || saved === null;
 }
 function update(state) {
   running = state.running;
+  requested = state.requested;
+  const chooser = get("mac-device");
+  const options = JSON.stringify([state.devices, state.settings.device_bus]);
+  if (options !== deviceOptions) {
+    deviceOptions = options;
+    chooser.replaceChildren(new Option("Automatic", ""));
+    for (const device of state.devices) {
+      const suffix =
+        device.status === "Not shared" ? " · needs USB sharing" : "";
+      chooser.add(
+        new Option(device.name + " · USB " + device.bus + suffix, device.bus),
+      );
+    }
+    const selected = state.settings.device_bus;
+    if (selected && !state.devices.some((device) => device.bus === selected)) {
+      chooser.add(new Option("USB " + selected + " · disconnected", selected));
+    }
+    chooser.value = selected;
+  }
   const status = state.device.status;
-  get("usb-state").dataset.good = String(
-    status === "Shared" || status === "Attached",
-  );
-  const label = running
-    ? "Sharing over USB"
-    : status === "Shared"
-      ? "Mac connected"
-      : status;
+  get("usb-state").dataset.good = String(running);
+  let label = status === "Shared" ? "Mac connected" : status;
+  if (state.phase === "sharing") label = "Sharing over USB";
+  else if (state.phase === "connecting") label = "Connecting to Mac…";
+  else if (state.phase === "waiting" && status === "Mac not detected")
+    label = "Waiting for Mac";
+  else if (state.phase === "waiting" && status === "Shared")
+    label = state.error || "Reconnecting…";
   if (get("usb-state").textContent !== label)
     get("usb-state").textContent = label;
-  get("sharing").textContent = running ? "Stop sharing" : "Start sharing";
-  get("sharing").dataset.running = String(running);
-  if (state.error) get("feedback").textContent = state.error;
+  get("sharing").textContent = requested ? "Stop sharing" : "Start sharing";
+  get("sharing").dataset.running = String(requested);
 }
 async function api(path, body) {
   const headers = {
@@ -363,20 +382,14 @@ async function action(path, message) {
   refreshControls();
   try {
     const config = values();
-    if (path !== "stop" && (!config.ip || !config.mac)) {
+    if (path !== "stop" && config.manual_peer && (!config.ip || !config.mac)) {
       get("connection").open = true;
       get(config.ip ? "mac" : "ip").focus();
       throw new Error("Enter the Mac’s USB network addresses first.");
     }
     const state = await api(path, config);
     if (path !== "stop") {
-      const {
-        side: _side,
-        monitor: _monitor,
-        offset: _offset,
-        ...manual
-      } = config;
-      saved = JSON.stringify(manual);
+      saved = JSON.stringify(manualSettings());
       preview();
     }
     get("feedback").textContent = message;
@@ -392,7 +405,27 @@ document
   .querySelectorAll("[name=side]")
   .forEach((input) => input.addEventListener("change", choosePosition));
 document.addEventListener("input", refreshControls);
-get("sharing").onclick = () => action(running ? "stop" : "start", "");
+get("sharing").onclick = () => action(requested ? "stop" : "start", "");
+get("mac-device").onchange = async (event) => {
+  pending = true;
+  refreshControls();
+  try {
+    update(await api("device", { bus: event.target.value }));
+  } catch (error) {
+    get("feedback").textContent = error.message;
+    deviceOptions = "";
+    update(await api("state"));
+  } finally {
+    pending = false;
+    refreshControls();
+  }
+};
+function showManualAddresses() {
+  document.querySelectorAll(".manual-address").forEach((label) => {
+    label.hidden = !get("manual-peer").checked;
+  });
+}
+get("manual-peer").onchange = showManualAddresses;
 get("save").onclick = () =>
   action(
     "settings",
@@ -406,6 +439,8 @@ api("state")
     ).checked = true;
     get("edge").checked = state.settings.edge;
     get("file-clipboard").checked = state.settings.file_clipboard;
+    get("manual-peer").checked = state.settings.manual_peer;
+    showManualAddresses();
     placement = state.settings.monitor
       ? { monitor: state.settings.monitor, offset: state.settings.offset }
       : null;
@@ -425,4 +460,4 @@ setInterval(() => {
         if (!pending) update(state);
       })
       .catch(() => {});
-}, 3500);
+}, 1400);

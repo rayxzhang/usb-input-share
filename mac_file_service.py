@@ -9,6 +9,7 @@ import sys
 import time
 
 from file_clipboard import FileClipboard
+from peer_discovery import REQUEST, answer
 
 
 helper = Path(sys.argv[1]).resolve()
@@ -94,6 +95,14 @@ while True:
     except socket.timeout:
         continue
     if address[0] == "fe80::1234" and address[3]:
+        if data.startswith(REQUEST):
+            reply = answer(key, data, socket.gethostname())
+            if reply and subprocess.run(
+                    ["/usr/sbin/lsof", "-t", "-iUDP:45555"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            ).returncode == 0:
+                sock.sendto(reply, ("ff02::1", 45559, 0, address[3]))
+            continue
         interface = address[3]
         last_packet_at = time.monotonic()
         peer.feed(data)

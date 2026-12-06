@@ -130,58 +130,70 @@
         </section>
         <section aria-labelledby="connection-title">
           <h2 id="connection-title">Connection</h2>
-          <details class="group" id="connection">
-            <summary class="row">Mac connection details</summary>
-            <div class="row">
-              <div>
-                <label class="label" for="file-clipboard"
-                  >File clipboard sharing</label
-                >
-                <p class="hint">
-                  Transfer copied files when you paste on the other computer.
-                </p>
+          <div class="group">
+            <div class="row layout-fields mac-device-row">
+              <label class="label" for="mac-device">Mac</label>
+              <select id="mac-device">
+                <option value="">Automatic</option>
+              </select>
+            </div>
+            <details id="connection">
+              <summary class="row">Mac connection details</summary>
+              <div class="row">
+                <div>
+                  <label class="label" for="file-clipboard"
+                    >File clipboard sharing</label
+                  >
+                  <p class="hint">
+                    Transfer copied files when you paste on the other computer.
+                  </p>
+                </div>
+                <label class="switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    id="file-clipboard"
+                    aria-label="File clipboard sharing"
+                  />
+                  <span></span>
+                </label>
               </div>
-              <label class="switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  id="file-clipboard"
-                  aria-label="File clipboard sharing"
-                />
-                <span></span>
-              </label>
-            </div>
-            <div class="fields">
-              <label
-                >USB IPv6 address<input
-                  id="ip"
-                  placeholder="fe80::…"
-                  spellcheck="false"
-                  autocomplete="off"
-              /></label>
-              <label
-                >USB Ethernet address<input
-                  id="mac"
-                  placeholder="00:00:00:00:00:00"
-                  spellcheck="false"
-                  autocomplete="off"
-              /></label>
-              <label
-                >Display width<input
-                  id="width"
-                  type="number"
-                  min="320"
-                  max="16384"
-              /></label>
-              <label
-                >Display height<input
-                  id="height"
-                  type="number"
-                  min="320"
-                  max="16384"
-              /></label>
-            </div>
-          </details>
+              <div class="fields">
+                <label class="manual-peer">
+                  <input type="checkbox" id="manual-peer" />
+                  Enter USB addresses manually
+                </label>
+                <label class="manual-address" hidden
+                  >USB IPv6 address<input
+                    id="ip"
+                    placeholder="fe80::…"
+                    spellcheck="false"
+                    autocomplete="off"
+                /></label>
+                <label class="manual-address" hidden
+                  >USB Ethernet address<input
+                    id="mac"
+                    placeholder="00:00:00:00:00:00"
+                    spellcheck="false"
+                    autocomplete="off"
+                /></label>
+                <label
+                  >Display width<input
+                    id="width"
+                    type="number"
+                    min="320"
+                    max="16384"
+                /></label>
+                <label
+                  >Display height<input
+                    id="height"
+                    type="number"
+                    min="320"
+                    max="16384"
+                /></label>
+              </div>
+            </details>
+          </div>
         </section>
         <footer>
           <p role="status" id="feedback"></p>

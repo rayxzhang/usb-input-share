@@ -15,7 +15,8 @@ import tkinter as tk
 from pynput import keyboard, mouse
 from display_layout import MonitorInfo, displays, valid_placement
 from file_clipboard import FileClipboard
-from usb_datagrams import UsbDatagrams
+from peer_discovery import ALL_NODES, ALL_NODES_MAC, MAC_PORT, WINDOWS_PORT, challenge, peer_name
+from usb_datagrams import UsbDatagrams, receive_packets
 from usb_transport import UsbTransport
 
 parser = argparse.ArgumentParser(description="Share Windows input with the Mac over USB-C.")
@@ -31,11 +32,13 @@ parser.add_argument("--monitor")
 parser.add_argument("--offset", type=int, default=0)
 parser.add_argument("--stop-file", type=Path)
 parser.add_argument("--layout-file", type=Path)
+parser.add_argument("--ready-file", type=Path)
+parser.add_argument("--auto-peer", action="store_true")
 parser.add_argument("--file-clipboard", action="store_true")
 parser.add_argument("--probe", action="store_true", help="Send a one-pixel cursor move.")
 args = parser.parse_args()
 if not args.discover:
-    if not args.mac_address or not args.mac_ip:
+    if not args.auto_peer and (not args.mac_address or not args.mac_ip):
         parser.error("--mac-address and --mac-ip are required to share input")
     key = base64.b64decode((Path.home() / ".usb-input-share-key").read_text().strip(), validate=True)
     if len(key) != 32:
@@ -50,6 +53,47 @@ if args.discover:
     finally:
         transport.close()
     raise SystemExit(0)
+
+failed = threading.Event()
+peers = queue.SimpleQueue()
+file_peer = None
+wire = None
+name = "Mac"
+nonce, probe = challenge(key) if args.auto_peer else (None, None)
+
+
+def read_link():
+    try:
+        for address, mac, port, packet in receive_packets(transport):
+            if port != WINDOWS_PORT:
+                continue
+            if nonce:
+                label = peer_name(key, nonce, packet)
+                if label:
+                    peers.put((str(address), mac.hex(":"), label))
+            if wire and file_peer and mac == wire.peer_mac and address.packed == wire.peer_ip:
+                file_peer.feed(packet)
+    except OSError:
+        failed.set()
+
+
+threading.Thread(target=read_link, daemon=True).start()
+if args.auto_peer:
+    broadcast = UsbDatagrams(transport, ALL_NODES, ALL_NODES_MAC)
+    for _ in range(10):
+        if failed.is_set() or (args.stop_file and args.stop_file.exists()):
+            transport.close()
+            raise SystemExit(0)
+        broadcast.send(MAC_PORT, probe)
+        try:
+            args.mac_ip, args.mac_address, name = peers.get(timeout=.38)
+            break
+        except queue.Empty:
+            pass
+    else:
+        transport.close()
+        print("The Mac companion did not respond over USB.", flush=True)
+        raise SystemExit(2)
 
 wire = UsbDatagrams(transport, args.mac_ip, args.mac_address)
 sequence = secrets.randbits(62)
@@ -87,7 +131,6 @@ button_messages = {513: (0, 1), 514: (0, 0), 516: (1, 1), 517: (1, 0), 519: (2, 
 events = queue.Queue(maxsize=512)
 remote = False
 toggle_down = False
-failed = threading.Event()
 cursor = mouse.Controller()
 user32 = ctypes.windll.user32
 user32.GetForegroundWindow.restype = wintypes.HWND
@@ -122,7 +165,6 @@ edge_ready_at = 0.0
 last_windows_point = anchor
 held_buttons = set()
 switch_lock = threading.RLock()
-file_peer = None
 file_actions = queue.SimpleQueue()
 mac_paste_request = None
 consumed_paste = False
@@ -348,18 +390,13 @@ if args.file_clipboard:
     file_peer = FileClipboard(key, lambda data: wire.send(45558, data),
                               windows_clipboard.sequence, clipboard_complete, peer_command)
 
-    def receive_files():
-        try:
-            for payload in wire.receive(45559):
-                file_peer.feed(payload)
-        except OSError:
-            pass
-
-    threading.Thread(target=receive_files, daemon=True).start()
-
 try:
     keyboard_listener.start()
     mouse_listener.start()
+    if args.ready_file:
+        pending = args.ready_file.with_suffix(".tmp")
+        pending.write_text(json.dumps({"name": name}), encoding="utf-8")
+        pending.replace(args.ready_file)
     print(f"Mac is on the {args.side}. F12 toggles control.", flush=True)
     heartbeat_at = 0.0
     stop_check_at = 0.0
@@ -446,6 +483,8 @@ try:
                 heartbeat_at = time.monotonic() + 0.2
         else:
             send(*event)
+except OSError as error:
+    print(f"USB sharing paused: {error}", flush=True)
 finally:
     failed.set()
     if file_peer:

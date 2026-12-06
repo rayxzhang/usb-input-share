@@ -49,7 +49,22 @@ Views has been tested on a Windows 10 desktop and an Apple Silicon MacBook. This
    open "$HOME/Applications/USB Input Share.app"
    ```
 
-## Discover the Mac's USB settings
+## Start sharing
+
+1. Open `Views.exe` if you have a build. To run from source, install the dependencies with `python -m pip install -r requirements.txt`, then run `python desktop.py`. To build the executable, follow the [Windows build instructions](../README.md#build-the-windows-executable).
+2. In **Connection**, choose the Mac from the list. Leave it on **Automatic** if you connect one Mac, including when you move its cable to a different USB port.
+3. In **Mac connection details**, set the Mac's logical display width and height. On the Mac, the following command prints width first.
+
+   ```sh
+   swift -e 'import CoreGraphics; let r = CGDisplayBounds(CGMainDisplayID()); print(Int(r.width), Int(r.height))'
+   ```
+
+4. Drag the **Mac** tile against the edge of the Windows monitor you want to use. Views saves the position when you drop it.
+5. Select **Start sharing**. Views checks the USB address with the Mac companion. When the toolbar shows **Sharing over USB**, press **F12** to test the switch. Press it again to return.
+
+## Enter USB addresses manually
+
+Use this option if you run an older Mac companion without automatic discovery.
 
 1. On Windows, install the Python dependencies. Start discovery using the Mac's bus ID.
 
@@ -59,25 +74,13 @@ Views has been tested on a Windows 10 desktop and an Apple Silicon MacBook. This
    ```
 
 2. While discovery is running, run `ifconfig` on the Mac. Look for the Ethernet interface that became **active** when discovery started. Record the `ether` value and the `inet6` address beginning with `fe80::`. Leave off the trailing `%enN` interface suffix. Use the USB interface's values rather than the Wi-Fi interface's values.
-3. Get the Mac's logical display width and height. The command prints width first.
-
-   ```sh
-   swift -e 'import CoreGraphics; let r = CGDisplayBounds(CGMainDisplayID()); print(Int(r.width), Int(r.height))'
-   ```
-
-4. Press Enter in the Windows discovery terminal to release the device.
-
-## Start sharing
-
-1. Open `Views.exe` if you have a build, or run `python desktop.py` from the source directory. To build the executable, follow the [Windows build instructions](../README.md#build-the-windows-executable).
-2. Open **Mac connection details**. Enter the USB IPv6 address, USB Ethernet address, and logical display width and height.
-3. Drag the **Mac** tile against the edge of the Windows monitor you want to use. Views saves the position when you drop it.
-4. Select **Start sharing**. The toolbar should show **Sharing over USB**. Press **F12** to test the first switch, then press it again to return.
+3. Press Enter in the Windows discovery terminal to release the device. In Views, open **Mac connection details**, enable **Enter USB addresses manually**, and enter both addresses. Select **Start sharing**.
 
 ## If sharing does not start
 
 - **Mac not detected** — Reconnect the cable and run `usbipd list`. Check that it lists `05ac:1902`.
 - **Not shared** — Run the bind command from an elevated terminal, using the current bus ID.
 - **The device is already attached** — Exit discovery or close the other Views instance. Wait for `usbipd list` to show **Shared** before starting again.
-- **The toolbar shows sharing but input stays on Windows** — Try **F12**. If the Mac still does not respond, verify that the receiver is open, Accessibility is enabled, and both machines have the same key. Check the USB addresses again if the cable or port changed.
+- **Waiting for Mac** — Reconnect the cable. Views resumes sharing when it finds the selected Mac. If the Mac moved to another USB port, use **Automatic** or choose the new port from the list.
+- **Open the Views receiver on the Mac** — Verify that the receiver is open, Accessibility is enabled, and both computers have the same key. If you use an older companion, rerun `sh setup_mac.sh` with the current source.
 - **File paste falls back to local paste** — See the file clipboard settings and shortcut instructions in [Use Views](use.md).

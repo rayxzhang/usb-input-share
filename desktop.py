@@ -117,7 +117,14 @@ def main():
             if handle and handle != ctypes.c_void_p(-1).value:
                 sys.stdout = os.fdopen(msvcrt.open_osfhandle(handle, os.O_WRONLY), "w", buffering=1)
                 sys.stderr = sys.stdout
-        runpy.run_module("windows_sender", run_name="__main__")
+        try:
+            runpy.run_module("windows_sender", run_name="__main__")
+        except Exception:
+            import traceback
+
+            if sys.stderr is not None:
+                traceback.print_exc()
+            raise SystemExit(1) from None
         return
 
     import webview
@@ -131,7 +138,7 @@ def main():
             try:
                 chrome = WindowChrome()
                 chrome._window = webview.create_window(
-                    "Views", url, width=790, height=780, min_size=(460, 520),
+                    "Views", url, width=790, height=830, min_size=(460, 520),
                     background_color="#f4f5f7", frameless=True, shadow=False,
                     easy_drag=False, js_api=chrome,
                 )

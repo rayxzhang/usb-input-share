@@ -36,15 +36,22 @@ class UsbDatagrams:
         self.transport.write(ntb)
 
     def receive(self, port):
-        while True:
-            for frame in ethernet_frames(self.transport.receive()):
-                if (len(frame) < 62 or frame[6:12] != self.peer_mac or
-                        frame[12:14] != b"\x86\xdd" or frame[14] >> 4 != 6 or frame[20] != 17 or
-                        frame[22:38] != self.peer_ip):
-                    continue
-                _, destination, length = struct.unpack_from("!HHH", frame, 54)
-                if destination == port and 8 <= length <= len(frame) - 54:
-                    yield frame[62:54 + length]
+        for address, mac, destination, data in receive_packets(self.transport):
+            if destination == port and mac == self.peer_mac and address.packed == self.peer_ip:
+                yield data
+
+
+def receive_packets(transport):
+    while True:
+        for frame in ethernet_frames(transport.receive()):
+            if (len(frame) < 62 or frame[12:14] != b"\x86\xdd" or
+                    frame[14] >> 4 != 6 or frame[20] != 17):
+                continue
+            _, destination, length = struct.unpack_from("!HHH", frame, 54)
+            if 8 <= length <= len(frame) - 54:
+                address = ipaddress.IPv6Address(frame[22:38])
+                if address.is_link_local:
+                    yield address, frame[6:12], destination, frame[62:54 + length]
 
 
 def ethernet_frames(block):
